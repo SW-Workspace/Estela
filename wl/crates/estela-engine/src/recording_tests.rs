@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn records_source_pixels_and_marks_the_cursor_leaving_the_frame() {
+    use estela_model::{EventKind, Time};
+
+    let frame = TestSource.next_frame(Duration::ZERO).unwrap().unwrap();
+    let mut timeline = Timeline::new(frame, 30, false, ZoomTrigger::Clicks);
+    timeline.pointer(Pointer {
+        x: 31,
+        y: 17,
+        available: true,
+        ..Pointer::default()
+    });
+    timeline.frames = 1;
+    timeline.pointer(Pointer::default());
+    assert_eq!(timeline.events[0].kind, EventKind::Move { x: 31, y: 17 });
+    assert_eq!(timeline.events[1].kind, EventKind::Move { x: -1, y: -1 });
+    assert_eq!(timeline.events[1].t, Time(33_333_333));
+}
+
 struct TestSource;
 
 impl Session for TestSource {

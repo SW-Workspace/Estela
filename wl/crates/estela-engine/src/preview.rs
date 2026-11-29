@@ -6,7 +6,7 @@ use std::{
 
 use estela_format::tracks::Recording;
 use estela_media_ffmpeg::decode::Decoder;
-use estela_model::{EventKind, Time};
+use estela_model::Time;
 
 use crate::Result;
 
@@ -195,26 +195,19 @@ fn draw_cursor(
     center: (f64, f64),
     scale: f64,
 ) {
-    let position = recording.events.iter().rev().find_map(|event| {
-        if event.t > time {
-            return None;
-        }
-        if let EventKind::Move { x, y } = event.kind {
-            Some((x, y))
-        } else {
-            None
-        }
-    });
-    let Some((x, y)) = position else {
+    let Some(point) = estela_motion::cursor_path::position(
+        &recording.events,
+        time,
+        (recording.width, recording.height),
+    ) else {
         return;
     };
-    if x < 0 || y < 0 || x >= recording.width as i32 || y >= recording.height as i32 {
-        return;
-    }
-    let x = ((f64::from(x) * f64::from(size.0) / f64::from(recording.width) - center.0) * scale
-        + f64::from(size.0) / 2.0) as i32;
-    let y = ((f64::from(y) * f64::from(size.1) / f64::from(recording.height) - center.1) * scale
-        + f64::from(size.1) / 2.0) as i32;
+    let x = ((point.x * f64::from(size.0) / f64::from(recording.width) - center.0) * scale
+        + f64::from(size.0) / 2.0)
+        .round() as i32;
+    let y = ((point.y * f64::from(size.1) / f64::from(recording.height) - center.1) * scale
+        + f64::from(size.1) / 2.0)
+        .round() as i32;
     paint_arrow(output, size, (x, y));
 }
 

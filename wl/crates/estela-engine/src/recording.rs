@@ -310,8 +310,10 @@ fn capture_loop(
         let pointer = session.pointer()?;
         let due =
             ((now - next_frame).as_nanos() / interval.as_nanos() + 1).min(u128::from(timeline.fps));
-        for _ in 0..due {
-            timeline.pointer(pointer);
+        for frame in 1..=due {
+            if frame == due {
+                timeline.pointer(pointer);
+            }
             encoder
                 .write(RecordingFrame {
                     rgba: &timeline.frame.rgba,
@@ -353,17 +355,38 @@ impl Timeline {
     }
 
     fn pointer(&mut self, pointer: Pointer) {
-        if !pointer.available
-            || pointer.x < 0
-            || pointer.y < 0
-            || pointer.x >= self.frame.width as i32
-            || pointer.y >= self.frame.height as i32
-        {
-            return;
-        }
+        const OUTSIDE_SOURCE: i32 = -1;
+        let inside = pointer.available
+            && pointer.x >= 0
+            && pointer.y >= 0
+            && (pointer.x as u32) < self.frame.width
+            && (pointer.y as u32) < self.frame.height;
         let time = recorded_time(self.frames, self.fps);
-        estela_capture::record_pointer(&mut self.events, &self.previous, &pointer, time);
-        self.previous = pointer;
+        if inside {
+            let previous = if self.previous.available {
+                self.previous
+            } else {
+                Pointer {
+                    buttons: pointer.buttons,
+                    ..self.previous
+                }
+            };
+            estela_capture::record_pointer(&mut self.events, &previous, &pointer, time);
+        } else if self.previous.available {
+            let (x, y) = if pointer.available {
+                (pointer.x, pointer.y)
+            } else {
+                (OUTSIDE_SOURCE, OUTSIDE_SOURCE)
+            };
+            self.events.push(estela_model::Event {
+                t: time,
+                kind: estela_model::EventKind::Move { x, y },
+            });
+        }
+        self.previous = Pointer {
+            available: inside,
+            ..pointer
+        };
     }
 
     fn recording(&self, title: &str) -> Recording {
