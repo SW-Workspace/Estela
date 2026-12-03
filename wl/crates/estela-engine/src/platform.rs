@@ -1,3 +1,7 @@
+use std::path::Path;
+
+use estela_media_ffmpeg::audio_output::AudioOutput;
+
 #[cfg(target_os = "linux")]
 pub use estela_platform_linux::adapter::{exclude_window, listen_shortcuts, prepare, sources};
 
@@ -27,7 +31,20 @@ pub use estela_platform_win::microphone;
 #[cfg(windows)]
 pub use estela_platform_win::encoding::native_factory;
 
-pub(crate) const PULSE_PREVIEW: bool = cfg!(target_os = "linux");
+pub(crate) fn play_preview_audio(
+    path: &Path,
+    seconds: f64,
+) -> estela_media_ffmpeg::Result<AudioOutput> {
+    #[cfg(windows)]
+    {
+        AudioOutput::ffplay(path, seconds)
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        AudioOutput::pulse(path, seconds)
+    }
+}
 
 #[cfg(target_os = "linux")]
 pub fn native_factory(

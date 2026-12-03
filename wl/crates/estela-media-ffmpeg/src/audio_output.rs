@@ -1,7 +1,7 @@
 use std::{
     io::Read,
     path::Path,
-    process::{Child, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 use crate::{runtime, Error, Result};
@@ -27,10 +27,10 @@ pub fn has_audio(path: &Path) -> Result<bool> {
         .any(|line| line.starts_with("#media_type ") && line.ends_with(": audio")))
 }
 
-pub struct PulseOutput(Child);
+pub struct AudioOutput(Child);
 
-impl PulseOutput {
-    pub fn start(path: &Path, seconds: f64) -> Result<Self> {
+impl AudioOutput {
+    pub fn pulse(path: &Path, seconds: f64) -> Result<Self> {
         let mut command = runtime::command();
         command
             .args(["-v", "error", "-xerror", "-nostdin", "-re", "-ss"])
@@ -49,11 +49,26 @@ impl PulseOutput {
                 "-buffer_duration",
                 PULSE_BUFFER_MILLIS,
                 "default",
-            ])
+            ]);
+        Self::spawn(&mut command)
+    }
+
+    pub fn ffplay(path: &Path, seconds: f64) -> Result<Self> {
+        let mut command = runtime::player_command();
+        command
+            .args(["-v", "error", "-nodisp", "-autoexit", "-vn", "-ss"])
+            .arg(format!("{seconds:.6}"))
+            .arg("-i")
+            .arg(path);
+        Self::spawn(&mut command)
+    }
+
+    fn spawn(command: &mut Command) -> Result<Self> {
+        command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        Ok(Self(runtime::spawn(&mut command)?))
+        Ok(Self(runtime::spawn(command)?))
     }
 
     pub fn check(&mut self) -> Result<()> {
@@ -68,7 +83,7 @@ impl PulseOutput {
     }
 }
 
-impl Drop for PulseOutput {
+impl Drop for AudioOutput {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();

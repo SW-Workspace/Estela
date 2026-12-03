@@ -137,6 +137,7 @@ impl App {
                     });
                     self.resuming = false;
                     self.state = State::Recording;
+                    return self.configure_input();
                 }
             }
             Message::Pause => return self.pause(),

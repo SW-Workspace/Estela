@@ -1,12 +1,12 @@
 use std::{path::Path, sync::mpsc::SyncSender};
 
-use estela_media_ffmpeg::audio_output::{self, PulseOutput};
+use estela_media_ffmpeg::audio_output::{self, AudioOutput};
 
 use super::Event;
 
 pub(super) struct PreviewAudio {
     available: bool,
-    output: Option<PulseOutput>,
+    output: Option<AudioOutput>,
 }
 
 impl PreviewAudio {
@@ -15,11 +15,9 @@ impl PreviewAudio {
             available: false,
             output: None,
         };
-        if crate::platform::PULSE_PREVIEW {
-            match audio_output::has_audio(path) {
-                Ok(available) => audio.available = available,
-                Err(error) => audio.fail(error, sender),
-            }
+        match audio_output::has_audio(path) {
+            Ok(available) => audio.available = available,
+            Err(error) => audio.fail(error, sender),
         }
         audio
     }
@@ -28,7 +26,7 @@ impl PreviewAudio {
         if !self.available || self.output.is_some() {
             return;
         }
-        match PulseOutput::start(path, seconds) {
+        match crate::platform::play_preview_audio(path, seconds) {
             Ok(output) => self.output = Some(output),
             Err(error) => self.fail(error, sender),
         }

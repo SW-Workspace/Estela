@@ -14,7 +14,22 @@ pub fn set_command_setup(setup: fn(&mut Command)) {
 }
 
 pub(crate) fn command() -> Command {
-    let mut command = Command::new(executable());
+    configured_command(executable())
+}
+
+pub(crate) fn player_command() -> Command {
+    let name = format!("ffplay{}", std::env::consts::EXE_SUFFIX);
+    let sibling = Path::new(&executable()).with_file_name(&name);
+    let program = if sibling.is_file() {
+        sibling.into_os_string()
+    } else {
+        name.into()
+    };
+    configured_command(program)
+}
+
+fn configured_command(program: OsString) -> Command {
+    let mut command = Command::new(program);
     if let Some(setup) = COMMAND_SETUP.get() {
         setup(&mut command);
     }
