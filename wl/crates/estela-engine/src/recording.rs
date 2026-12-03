@@ -406,7 +406,7 @@ impl Timeline {
     }
 }
 
-fn recorded_time(frames: u64, fps: u32) -> estela_model::Time {
+pub(crate) fn recorded_time(frames: u64, fps: u32) -> estela_model::Time {
     estela_model::Time(
         (u128::from(frames) * 1_000_000_000 / u128::from(fps)).min(i64::MAX as u128) as i64,
     )

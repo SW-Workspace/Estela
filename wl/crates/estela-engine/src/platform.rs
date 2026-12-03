@@ -27,6 +27,8 @@ pub use estela_platform_win::microphone;
 #[cfg(windows)]
 pub use estela_platform_win::encoding::native_factory;
 
+pub(crate) const PULSE_PREVIEW: bool = cfg!(target_os = "linux");
+
 #[cfg(target_os = "linux")]
 pub fn native_factory(
     _backend: &estela_media::recording::RecordingBackend,

@@ -14,6 +14,21 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn start(path: &Path, size: (u32, u32), seconds: f64) -> Result<Self> {
+        Self::start_with_filter(path, size, seconds, format!("scale={}:{}", size.0, size.1))
+    }
+
+    pub fn start_native(path: &Path, size: (u32, u32), seconds: f64) -> Result<Self> {
+        // Encoders may pad odd source dimensions on the right and bottom.
+        let filter = format!("crop={}:{}:0:0:exact=1", size.0, size.1);
+        Self::start_with_filter(path, size, seconds, filter)
+    }
+
+    fn start_with_filter(
+        path: &Path,
+        size: (u32, u32),
+        seconds: f64,
+        filter: String,
+    ) -> Result<Self> {
         let mut command = crate::runtime::command();
         command
             .args([
@@ -27,14 +42,7 @@ impl Decoder {
             ])
             .arg(path)
             .args([
-                "-an",
-                "-vf",
-                &format!("scale={}:{}", size.0, size.1),
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "pipe:1",
+                "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1",
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

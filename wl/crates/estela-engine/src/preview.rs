@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender, SyncSender},
+    sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError},
     time::{Duration, Instant},
 };
 
@@ -8,7 +8,13 @@ use estela_format::tracks::Recording;
 use estela_media_ffmpeg::decode::Decoder;
 use estela_model::Time;
 
-use crate::Result;
+use crate::{recording::recorded_time, Result};
+
+mod audio;
+mod resample;
+
+const MAX_PREVIEW_WIDTH: f64 = 960.0;
+const MAX_PREVIEW_HEIGHT: f64 = 540.0;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Command {
@@ -27,6 +33,7 @@ pub enum Event {
         seconds: f64,
     },
     End,
+    AudioFailed(String),
     Failed(String),
 }
 
@@ -63,20 +70,21 @@ fn playback(
     commands: Receiver<Command>,
     sender: &SyncSender<Event>,
 ) -> Result<()> {
-    let scale = (960.0 / f64::from(recording.width))
-        .min(540.0 / f64::from(recording.height))
+    let source_size = (recording.width, recording.height);
+    let scale = (MAX_PREVIEW_WIDTH / f64::from(recording.width))
+        .min(MAX_PREVIEW_HEIGHT / f64::from(recording.height))
         .min(1.0);
-    let size = (
+    let output_size = (
         (f64::from(recording.width) * scale).max(1.0) as u32,
         (f64::from(recording.height) * scale).max(1.0) as u32,
     );
-    let mut decoder = Decoder::start(&path, size, 0.0)?;
-    let mut seconds = 0.0;
+    let mut decoder = Decoder::start_native(&path, source_size, 0.0)?;
+    let mut audio = audio::PreviewAudio::open(&path, sender);
+    let mut next_frame_index = 0;
     let mut playing = false;
     let mut dirty = true;
     let mut autozoom = true;
-    let mut next_frame = Instant::now();
-    let interval = Duration::from_secs_f64(1.0 / f64::from(recording.fps));
+    let mut clock: Option<PlaybackClock> = None;
     let mut original = None;
     loop {
         while let Ok(command) = commands.try_recv() {
@@ -84,52 +92,69 @@ fn playback(
                 Command::Stop => return Ok(()),
                 Command::Play => {
                     playing = true;
-                    next_frame = Instant::now();
                 }
-                Command::Pause => playing = false,
+                Command::Pause => {
+                    playing = false;
+                    clock = None;
+                    audio.stop();
+                }
                 Command::AutoZoom(enabled) => {
                     autozoom = enabled;
                     dirty = true;
                 }
                 Command::Seek(target) => {
-                    seconds = target.clamp(
-                        0.0,
-                        (recording.duration.0 as f64 / 1e9 - 1.0 / f64::from(recording.fps))
-                            .max(0.0),
-                    );
-                    decoder = Decoder::start(&path, size, seconds)?;
+                    audio.stop();
+                    next_frame_index = seek_frame(target, &recording);
+                    let seek = seek_offset(next_frame_index, recording.fps);
+                    decoder = Decoder::start_native(&path, source_size, seek)?;
                     original = None;
                     dirty = true;
-                    next_frame = Instant::now();
+                    clock = None;
                 }
             }
         }
+        audio.check(sender);
         if playing || dirty {
             if original.is_none() || playing {
-                original = decoder.next_frame()?;
+                let target = clock.map_or(next_frame_index, |clock| {
+                    clock.frame_at(Instant::now(), recording.fps)
+                });
+                original = decode_through(&mut decoder, &mut next_frame_index, target)?;
             }
-            if let Some(original) = &original {
-                let rgba = compose(
+            if let Some((index, original)) = &original {
+                let time = recorded_time(*index, recording.fps);
+                let seconds = *index as f64 / f64::from(recording.fps);
+                let rgba = compose_frame(
                     original,
-                    size,
+                    source_size,
+                    output_size,
                     &recording,
-                    Time((seconds * 1e9) as i64),
+                    time,
                     autozoom,
                 );
-                if sender
-                    .send(Event::Frame {
-                        rgba,
-                        size,
-                        seconds,
-                    })
-                    .is_err()
-                {
+                if playing && clock.is_none() {
+                    audio.play(&path, seconds, sender);
+                    clock = Some(PlaybackClock {
+                        start: Instant::now(),
+                        first_frame: *index,
+                    });
+                }
+                let frame = Event::Frame {
+                    rgba,
+                    size: output_size,
+                    seconds,
+                };
+                let disconnected = if playing {
+                    matches!(sender.try_send(frame), Err(TrySendError::Disconnected(_)))
+                } else {
+                    sender.send(frame).is_err()
+                };
+                if disconnected {
                     return Ok(());
                 }
-                if playing {
-                    seconds += 1.0 / f64::from(recording.fps);
-                }
             } else {
+                audio.stop();
+                clock = None;
                 playing = false;
                 if sender.send(Event::End).is_err() {
                     return Ok(());
@@ -137,18 +162,75 @@ fn playback(
             }
             dirty = false;
         }
-        if playing {
-            next_frame += interval;
-            std::thread::sleep(next_frame.saturating_duration_since(Instant::now()));
+        if let Some(clock) = clock {
+            let deadline = clock.deadline(next_frame_index, recording.fps);
+            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
         } else {
             std::thread::sleep(Duration::from_millis(15));
         }
     }
 }
 
+#[derive(Clone, Copy)]
+struct PlaybackClock {
+    start: Instant,
+    first_frame: u64,
+}
+
+impl PlaybackClock {
+    fn frame_at(self, now: Instant, fps: u32) -> u64 {
+        let elapsed = now.saturating_duration_since(self.start).as_nanos();
+        self.first_frame + (elapsed * u128::from(fps) / 1_000_000_000) as u64
+    }
+
+    fn deadline(self, index: u64, fps: u32) -> Instant {
+        let elapsed = recorded_time(index - self.first_frame, fps);
+        self.start + Duration::from_nanos(elapsed.0 as u64)
+    }
+}
+
+fn decode_through(
+    decoder: &mut Decoder,
+    next_index: &mut u64,
+    target: u64,
+) -> Result<Option<(u64, Vec<u8>)>> {
+    let target = target.max(*next_index);
+    loop {
+        let Some(frame) = decoder.next_frame()? else {
+            return Ok(None);
+        };
+        let index = *next_index;
+        *next_index += 1;
+        if index == target {
+            return Ok(Some((index, frame)));
+        }
+    }
+}
+
+fn seek_frame(target: f64, recording: &Recording) -> u64 {
+    let index = (target * f64::from(recording.fps)).round() as u64;
+    index.min(recording.frames.saturating_sub(1))
+}
+
+fn seek_offset(index: u64, fps: u32) -> f64 {
+    // Seeking between frames avoids skipping the target due to timestamp rounding.
+    (index as f64 - 0.5).max(0.0) / f64::from(fps)
+}
+
 pub fn compose(
     original: &[u8],
     size: (u32, u32),
+    recording: &Recording,
+    time: Time,
+    autozoom: bool,
+) -> Vec<u8> {
+    compose_frame(original, size, size, recording, time, autozoom)
+}
+
+fn compose_frame(
+    original: &[u8],
+    source_size: (u32, u32),
+    output_size: (u32, u32),
     recording: &Recording,
     time: Time,
     autozoom: bool,
@@ -159,30 +241,34 @@ pub fn compose(
         time,
         (recording.width, recording.height),
     );
-    let scale_x = f64::from(size.0) / f64::from(recording.width);
-    let scale_y = f64::from(size.1) / f64::from(recording.height);
-    let center = (camera.x * scale_x, camera.y * scale_y);
-    if (camera.scale - 1.0).abs() < f64::EPSILON {
-        let mut output = original.to_vec();
-        if !recording.cursor_embedded {
-            draw_cursor(&mut output, size, recording, time, center, camera.scale);
-        }
-        return output;
-    }
-    let mut output = vec![0; original.len()];
-    for y in 0..size.1 {
-        for x in 0..size.0 {
-            let source_x = ((f64::from(x) - f64::from(size.0) / 2.0) / camera.scale + center.0)
-                .clamp(0.0, f64::from(size.0 - 1)) as u32;
-            let source_y = ((f64::from(y) - f64::from(size.1) / 2.0) / camera.scale + center.1)
-                .clamp(0.0, f64::from(size.1 - 1)) as u32;
-            let source = ((source_y * size.0 + source_x) * 4) as usize;
-            let target = ((y * size.0 + x) * 4) as usize;
-            output[target..target + 4].copy_from_slice(&original[source..source + 4]);
-        }
-    }
+    let center_fraction = (
+        camera.x / f64::from(recording.width),
+        camera.y / f64::from(recording.height),
+    );
+    let mut output = if source_size == output_size && camera.scale == 1.0 {
+        original.to_vec()
+    } else {
+        resample::crop_and_resize(
+            original,
+            source_size,
+            output_size,
+            center_fraction,
+            camera.scale,
+        )
+    };
+    let center = (
+        center_fraction.0 * f64::from(output_size.0),
+        center_fraction.1 * f64::from(output_size.1),
+    );
     if !recording.cursor_embedded {
-        draw_cursor(&mut output, size, recording, time, center, camera.scale);
+        draw_cursor(
+            &mut output,
+            output_size,
+            recording,
+            time,
+            center,
+            camera.scale,
+        );
     }
     output
 }
