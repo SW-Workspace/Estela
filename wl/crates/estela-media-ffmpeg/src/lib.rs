@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod audio_output;
 pub mod caps;
 pub mod convert;
 pub mod decode;
@@ -6,6 +7,7 @@ pub mod demux;
 pub mod device;
 pub mod encode;
 pub mod link;
+pub mod mux;
 mod runtime;
 
 pub use runtime::set_command_setup;

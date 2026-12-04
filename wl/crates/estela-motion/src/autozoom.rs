@@ -61,6 +61,10 @@ pub fn generate_from_dwell(events: &[Event], size: (u32, u32), duration: Time) -
         let EventKind::Move { x, y } = event.kind else {
             continue;
         };
+        if x < 0 || y < 0 || x as u32 >= size.0 || y as u32 >= size.1 {
+            anchor = None;
+            continue;
+        }
         synthetic.push(event.clone());
         if anchor.is_none() {
             last_focus = Some((x, y));

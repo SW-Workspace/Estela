@@ -227,8 +227,8 @@ impl Session for Capture {
             .map_err(backend)?;
         let mask = u16::from(pointer.mask);
         Ok(Pointer {
-            x: i32::from(pointer.win_x - self.bounds.0),
-            y: i32::from(pointer.win_y - self.bounds.1),
+            x: i32::from(pointer.win_x) - i32::from(self.bounds.0),
+            y: i32::from(pointer.win_y) - i32::from(self.bounds.1),
             buttons: [mask & 256 != 0, mask & 1024 != 0, mask & 512 != 0],
             available: pointer.same_screen,
         })

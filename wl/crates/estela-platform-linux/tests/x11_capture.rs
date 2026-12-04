@@ -70,6 +70,14 @@ fn captures_a_window_without_an_overlapping_window() {
         .unwrap();
     assert_eq!((frame.width, frame.height), (160, 120));
     assert_eq!(&frame.rgba[..4], &[255, 255, 255, 255]);
+    connection
+        .warp_pointer(x11rb::NONE, screen.root, 0, 0, 0, 0, 57, 72)
+        .unwrap()
+        .check()
+        .unwrap();
+    let pointer = session.pointer().unwrap();
+    assert!(pointer.available);
+    assert_eq!((pointer.x, pointer.y), (37, 52));
     drop(session);
     connection.destroy_window(overlay).unwrap();
     connection.destroy_window(window).unwrap();

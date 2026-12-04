@@ -3,7 +3,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::SyncSender,
-        Arc, Mutex,
+        Arc,
     },
     time::Duration,
 };
@@ -35,20 +35,24 @@ const CURSOR_BYTES_PER_PIXEL: i32 = 4;
 
 struct StreamData {
     format: VideoInfoRaw,
-    sender: SyncSender<Result<Frame>>,
-    pointer: Arc<Mutex<Pointer>>,
+    sender: SyncSender<Result<Update>>,
+    pointer: Pointer,
+}
+
+pub(super) struct Update {
+    pub frame: Option<Frame>,
+    pub pointer: Pointer,
 }
 
 fn backend(error: impl std::fmt::Display) -> Error {
     Error::Backend(error.to_string())
 }
 
-pub fn capture(
+pub(super) fn capture(
     remote: OwnedFd,
     node: u32,
     fps: u32,
-    sender: SyncSender<Result<Frame>>,
-    pointer: Arc<Mutex<Pointer>>,
+    sender: SyncSender<Result<Update>>,
     stop: Arc<AtomicBool>,
 ) -> Result<()> {
     pw::init();
@@ -59,7 +63,7 @@ pub fn capture(
     let data = StreamData {
         format: Default::default(),
         sender,
-        pointer,
+        pointer: Pointer::default(),
     };
     let cursor_metadata = cursor_metadata()?;
     let _listener = stream
@@ -208,42 +212,46 @@ fn process(stream: &pw::stream::Stream, data: &mut StreamData) {
     let Some(mut buffer) = stream.dequeue_buffer() else {
         return;
     };
-    if let Some(cursor) = buffer.find_meta::<spa::buffer::meta::MetaCursor>() {
-        if cursor.is_valid() {
-            if let Ok(mut pointer) = data.pointer.lock() {
-                *pointer = Pointer {
-                    x: cursor.position().x,
-                    y: cursor.position().y,
-                    available: true,
-                    ..Default::default()
-                };
-            }
-        }
+    let cursor = buffer
+        .find_meta::<spa::buffer::meta::MetaCursor>()
+        .filter(|cursor| cursor.is_valid())
+        .map(|cursor| Pointer {
+            x: cursor.position().x,
+            y: cursor.position().y,
+            available: true,
+            ..Default::default()
+        });
+    if let Some(cursor) = cursor {
+        data.pointer = cursor;
     }
-    let Some(plane) = buffer.datas_mut().first_mut() else {
-        return;
-    };
+    let frame = decode_frame(&mut buffer, data);
+    if frame.is_some() || cursor.is_some() {
+        let _ = data.sender.try_send(Ok(Update {
+            frame,
+            pointer: data.pointer,
+        }));
+    }
+}
+
+fn decode_frame(buffer: &mut pw::buffer::Buffer<'_>, data: &StreamData) -> Option<Frame> {
+    let plane = buffer.datas_mut().first_mut()?;
     let size = data.format.size();
     let (width, height) = (size.width, size.height);
     if width == 0 || height == 0 || width > 16384 || height > 16384 || plane.chunk().size() == 0 {
-        return;
+        return None;
     }
     let offset = plane.chunk().offset() as usize;
     let stride = plane.chunk().stride();
     if stride < (width * 4) as i32 {
-        return;
+        return None;
     }
-    let Some(bytes) = plane.data() else {
-        return;
-    };
-    let Some(end) = offset.checked_add(stride as usize * height as usize) else {
-        return;
-    };
+    let bytes = plane.data()?;
+    let end = offset.checked_add(stride as usize * height as usize)?;
     if end > bytes.len() {
         let _ = data
             .sender
             .try_send(Err(backend("PipeWire frame bounds are invalid")));
-        return;
+        return None;
     }
     let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
     let blue_first = matches!(data.format.format(), VideoFormat::BGRA | VideoFormat::BGRx);
@@ -256,9 +264,9 @@ fn process(stream: &pw::stream::Stream, data: &mut StreamData) {
         }
         pixel[3] = 255;
     }
-    let _ = data.sender.try_send(Ok(Frame {
+    Some(Frame {
         width,
         height,
         rgba,
-    }));
+    })
 }

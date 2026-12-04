@@ -2,7 +2,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
-        Arc, Mutex,
+        Arc,
     },
     thread::JoinHandle,
     time::Duration,
@@ -18,13 +18,15 @@ use estela_capture::{
     Error, Result,
 };
 
+use super::pipewire::Update;
+
 fn backend(error: impl std::fmt::Display) -> Error {
     Error::Backend(error.to_string())
 }
 
 struct Capture {
-    frames: Receiver<Result<Frame>>,
-    pointer: Arc<Mutex<Pointer>>,
+    frames: Receiver<Result<Update>>,
+    pointer: Pointer,
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     embedded: bool,
@@ -76,24 +78,17 @@ pub fn prepare(source: &Source, fps: u32) -> Result<Box<dyn Session>> {
         })
         .map_err(backend)?;
     let (sender, frames) = mpsc::sync_channel(2);
-    let pointer = Arc::new(Mutex::new(Pointer::default()));
     let stop = Arc::new(AtomicBool::new(false));
-    let (worker_pointer, worker_stop) = (pointer.clone(), stop.clone());
+    let worker_stop = stop.clone();
     let worker = std::thread::spawn(move || {
-        if let Err(error) = super::pipewire::capture(
-            remote,
-            node,
-            fps,
-            sender.clone(),
-            worker_pointer,
-            worker_stop,
-        ) {
-            let _ = sender.send(Err(error));
+        if let Err(error) = super::pipewire::capture(remote, node, fps, sender.clone(), worker_stop)
+        {
+            let _ = sender.try_send(Err(error));
         }
     });
     Ok(Box::new(Capture {
         frames,
-        pointer,
+        pointer: Pointer::default(),
         stop,
         worker: Some(worker),
         embedded,
@@ -105,13 +100,17 @@ pub fn prepare(source: &Source, fps: u32) -> Result<Box<dyn Session>> {
 impl Session for Capture {
     fn next_frame(&mut self, timeout: Duration) -> Result<Option<Frame>> {
         match self.frames.recv_timeout(timeout) {
-            Ok(frame) => frame.map(Some),
+            Ok(update) => {
+                let update = update?;
+                self.pointer = update.pointer;
+                Ok(update.frame)
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
             Err(error) => Err(backend(error)),
         }
     }
     fn pointer(&self) -> Result<Pointer> {
-        self.pointer.lock().map(|pointer| *pointer).map_err(backend)
+        Ok(self.pointer)
     }
     fn cursor_embedded(&self) -> bool {
         self.embedded

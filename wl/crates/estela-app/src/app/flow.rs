@@ -220,6 +220,10 @@ impl App {
                         self.playing = false;
                         self.position = self.duration();
                     }
+                    preview::Event::AudioFailed(error) => {
+                        self.popover = Some(Popover::Shortcuts);
+                        self.error = Some(error);
+                    }
                     preview::Event::Failed(error) => {
                         self.popover = Some(Popover::Shortcuts);
                         self.error = Some(error);
