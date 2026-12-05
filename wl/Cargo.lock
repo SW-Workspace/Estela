@@ -870,6 +870,8 @@ dependencies = [
  "estela-capture",
  "estela-media",
  "futures-util",
+ "libc",
+ "memmap2",
  "pipewire",
  "raw-window-handle",
  "serde_json",
