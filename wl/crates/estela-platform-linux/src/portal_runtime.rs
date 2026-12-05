@@ -29,7 +29,8 @@ async fn registration() -> &'static std::result::Result<(), String> {
             ashpd::register_host_app(id).await.map_err(|error| {
                 format!(
                     "Could not register app.estela.Estela with the portal: {error}. \
-                     Install the app.estela.Estela.desktop entry before using global shortcuts"
+                     Install app.estela.Estela.desktop with a runnable Exec command \
+                     before using global shortcuts"
                 )
             })
         })

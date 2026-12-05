@@ -37,15 +37,22 @@ sudo apt install libpipewire-0.3-dev libclang-dev pkg-config build-essential \
 ```
 
 GlobalShortcuts also requires an installed desktop entry matching Estela's app
-ID. For a local `cargo run` on Linux, install the supplied entry once:
+ID with an executable that the portal can find. For a local `cargo run` on
+Linux, build and install the supplied entry with the development executable:
 
 ```sh
+cargo build -p estela-app
 install -Dm644 packaging/linux/app.estela.Estela.desktop \
+    "$HOME/.local/share/applications/app.estela.Estela.desktop"
+sed -i "s|^Exec=.*|Exec=$PWD/target/debug/estela-app %f|" \
     "$HOME/.local/share/applications/app.estela.Estela.desktop"
 ```
 
-The portal's host-app Registry rejects an app ID without this entry. Restart
-Estela after installing it. Until then, global shortcuts will be unavailable.
+The packaged entry uses `Exec=estela-app %f`, which works when `estela-app` is
+installed on the portal service's PATH, but not for an uninstalled development
+build. The portal's host-app Registry rejects missing entries and entries with
+an unavailable executable. Restart Estela after changing the entry; until
+then, global shortcuts will be unavailable.
 
 Windows requires the Windows SDK and the MSVC Rust toolchain for the normal
 native build. Capture uses Windows Graphics Capture on Windows 10 2004 or newer.
