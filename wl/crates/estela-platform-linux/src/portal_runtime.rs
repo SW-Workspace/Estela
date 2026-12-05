@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use tokio::{runtime::Runtime, sync::OnceCell};
 
 static RUNTIME: OnceLock<std::result::Result<Runtime, String>> = OnceLock::new();
-static REGISTRATION: OnceCell<()> = OnceCell::const_new();
+static REGISTRATION: OnceCell<std::result::Result<(), String>> = OnceCell::const_new();
 
 pub fn runtime() -> std::result::Result<&'static Runtime, String> {
     RUNTIME
@@ -13,12 +13,26 @@ pub fn runtime() -> std::result::Result<&'static Runtime, String> {
 }
 
 pub async fn register_application() {
+    let _ = registration().await;
+}
+
+pub async fn require_registered_application() -> std::result::Result<(), String> {
+    registration().await.clone()
+}
+
+async fn registration() -> &'static std::result::Result<(), String> {
     REGISTRATION
         .get_or_init(|| async {
-            if let Ok(id) = "app.estela.Estela".try_into() {
-                // Older portals can identify installed applications without Registry.
-                let _ = ashpd::register_host_app(id).await;
-            }
+            let id = "app.estela.Estela"
+                .try_into()
+                .map_err(|error: ashpd::Error| error.to_string())?;
+            ashpd::register_host_app(id).await.map_err(|error| {
+                format!(
+                    "Could not register app.estela.Estela with the portal: {error}. \
+                     Install app.estela.Estela.desktop with a runnable Exec command \
+                     before using global shortcuts"
+                )
+            })
         })
-        .await;
+        .await
 }
