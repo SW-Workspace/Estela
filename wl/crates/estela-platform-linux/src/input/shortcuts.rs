@@ -29,7 +29,7 @@ async fn portal(
     sender: &Sender<Shortcut>,
     descriptions: [String; 2],
 ) -> std::result::Result<(), String> {
-    crate::portal_runtime::register_application().await;
+    crate::portal_runtime::require_registered_application().await?;
     let proxy = GlobalShortcuts::new()
         .await
         .map_err(|error| error.to_string())?;

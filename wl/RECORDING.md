@@ -36,6 +36,17 @@ sudo apt install libpipewire-0.3-dev libclang-dev pkg-config build-essential \
     libxkbcommon-dev libwayland-dev mesa-vulkan-drivers ffmpeg
 ```
 
+GlobalShortcuts also requires an installed desktop entry matching Estela's app
+ID. For a local `cargo run` on Linux, install the supplied entry once:
+
+```sh
+install -Dm644 packaging/linux/app.estela.Estela.desktop \
+    "$HOME/.local/share/applications/app.estela.Estela.desktop"
+```
+
+The portal's host-app Registry rejects an app ID without this entry. Restart
+Estela after installing it. Until then, global shortcuts will be unavailable.
+
 Windows requires the Windows SDK and the MSVC Rust toolchain for the normal
 native build. Capture uses Windows Graphics Capture on Windows 10 2004 or newer.
 The workspace can also be checked for the Windows GNU target from Linux.
