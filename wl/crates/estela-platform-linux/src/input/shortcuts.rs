@@ -1,7 +1,7 @@
 use std::sync::mpsc::Sender;
 
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
-use futures_util::StreamExt;
+use futures_util::{future::Either, StreamExt};
 use x11rb::{
     connection::Connection,
     protocol::xproto::{ConnectionExt, GrabMode, ModMask},
@@ -60,10 +60,21 @@ async fn portal(
         .receive_activated()
         .await
         .map_err(|error| error.to_string())?;
+    let mut closed = session
+        .receive_closed()
+        .await
+        .map_err(|error| error.to_string())?;
     sender
         .send(Shortcut::Ready)
         .map_err(|error| error.to_string())?;
-    while let Some(event) = events.next().await {
+    loop {
+        let activation = events.next();
+        let closure = closed.next();
+        futures_util::pin_mut!(activation, closure);
+        let event = match futures_util::future::select(activation, closure).await {
+            Either::Left((Some(event), _)) => event,
+            _ => break,
+        };
         if Some(event.session_handle().as_str()) != session_path.as_str() {
             continue;
         }
