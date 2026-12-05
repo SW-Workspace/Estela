@@ -289,23 +289,7 @@ fn decode_frame(buffer: &mut pw::buffer::Buffer<'_>, data: &StreamData) -> Resul
         .checked_mul(height as usize - 1)
         .and_then(|bytes| bytes.checked_add(width as usize * 4))
         .ok_or_else(|| backend("Screen capture frame is too large"))?;
-    if length > plane.chunk().size() as usize {
-        return Err(backend(format!(
-            "Screen capture frame is incomplete: format {:?}, {}x{}, \
-             chunk offset {}, chunk size {}, stride {}, required {}, \
-             plane capacity {}, map offset {}, modifier {}",
-            plane.type_(),
-            width,
-            height,
-            offset,
-            plane.chunk().size(),
-            stride,
-            length,
-            plane.as_raw().maxsize,
-            plane.as_raw().mapoffset,
-            data.format.modifier(),
-        )));
-    }
+    validate_frame_size(plane.type_(), plane.chunk().size(), length)?;
     let rgba = if plane.type_() == spa::buffer::DataType::DmaBuf {
         read_linear_dma_buf(plane, data.format, offset, length, stride as usize)?
     } else {
@@ -328,6 +312,17 @@ fn decode_frame(buffer: &mut pw::buffer::Buffer<'_>, data: &StreamData) -> Resul
     }))
 }
 
+fn validate_frame_size(
+    data_type: spa::buffer::DataType,
+    chunk_size: u32,
+    length: usize,
+) -> Result<()> {
+    if data_type != spa::buffer::DataType::DmaBuf && length > chunk_size as usize {
+        return Err(backend("Screen capture frame is incomplete"));
+    }
+    Ok(())
+}
+
 fn read_linear_dma_buf(
     plane: &spa::buffer::Data,
     format: VideoInfoRaw,
@@ -343,9 +338,6 @@ fn read_linear_dma_buf(
     let end = offset
         .checked_add(length)
         .ok_or_else(|| backend("Screen capture offset is invalid"))?;
-    if end > plane.as_raw().maxsize as usize {
-        return Err(backend("Screen capture plane bounds are invalid"));
-    }
     let map_offset = plane.as_raw().mapoffset as usize;
     let mapped_end = map_offset
         .checked_add(end)
@@ -457,5 +449,11 @@ mod tests {
     fn rejects_out_of_bounds_rows() {
         let bytes = [0; 12];
         assert!(copy_rgba(&bytes, 0, 8, 2, 2, VideoFormat::RGBA).is_err());
+    }
+
+    #[test]
+    fn dma_buf_uses_fd_size_instead_of_placeholder_chunk_size() {
+        assert!(validate_frame_size(spa::buffer::DataType::DmaBuf, 1, 5_760_000).is_ok());
+        assert!(validate_frame_size(spa::buffer::DataType::MemPtr, 1, 5_760_000).is_err());
     }
 }
