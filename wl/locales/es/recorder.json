@@ -38,7 +38,7 @@
   "fps": "Fotogramas por segundo",
   "shortcuts": "Ctrl+Shift+8  Grabar / detener     Ctrl+Shift+9  Pausar / reanudar",
   "shortcuts-pending": "Esperando permiso para los atajos globales…",
-  "shortcuts-failed": "Los atajos globales no están disponibles. Para grabar la pantalla y ocultar los controles hace falta autorizarlos.",
+  "shortcuts-failed": "Los atajos globales no están disponibles. Los controles permanecen visibles y pueden aparecer en las grabaciones de pantalla.",
   "hidden-bar": "Los controles se ocultan al grabar esta pantalla. Usa los atajos globales para pausar o detener.",
   "wayland-zoom": "Esta fuente incluye el cursor del sistema. No hay acceso a los clics, por lo que el zoom por clic no está disponible.",
   "error": "No se pudo completar la operación",
