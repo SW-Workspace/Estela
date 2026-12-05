@@ -301,12 +301,12 @@ impl App {
         matches!(
             self.state,
             State::Playback | State::Loading | State::Preparing
-        ) || (!self.excluded
-            && matches!(self.state, State::Starting | State::Recording)
-            && self
-                .selected
-                .as_ref()
-                .is_some_and(|source| source.kind == SourceKind::Display))
+        ) || hide_for_display_capture(
+            self.state,
+            self.excluded,
+            self.shortcuts_ready,
+            self.selected.as_ref().map(|source| source.kind),
+        )
     }
 
     fn configure_input(&self) -> Task<Message> {
@@ -383,6 +383,18 @@ impl App {
     }
 }
 
+fn hide_for_display_capture(
+    state: State,
+    excluded: bool,
+    shortcuts_ready: bool,
+    source_kind: Option<SourceKind>,
+) -> bool {
+    shortcuts_ready
+        && !excluded
+        && matches!(state, State::Starting | State::Recording)
+        && source_kind == Some(SourceKind::Display)
+}
+
 fn refresh() -> Task<Message> {
     Task::perform(
         async { api::sources().map_err(|error| error.to_string()) },
@@ -403,4 +415,31 @@ fn preferences_path() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
         .join("Estela")
         .join("recorder.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_controls_stay_visible_without_shortcuts() {
+        assert!(!hide_for_display_capture(
+            State::Recording,
+            false,
+            false,
+            Some(SourceKind::Display),
+        ));
+        assert!(hide_for_display_capture(
+            State::Recording,
+            false,
+            true,
+            Some(SourceKind::Display),
+        ));
+        assert!(!hide_for_display_capture(
+            State::Recording,
+            false,
+            true,
+            Some(SourceKind::Window),
+        ));
+    }
 }

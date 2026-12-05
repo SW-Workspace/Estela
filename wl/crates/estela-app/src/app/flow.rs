@@ -8,15 +8,6 @@ impl App {
         let Some(source) = self.selected.clone() else {
             return Task::none();
         };
-        if !self.selecting
-            && source.kind == SourceKind::Display
-            && !self.excluded
-            && !self.shortcuts_ready
-        {
-            self.error = Some(self.strings.get("shortcuts-failed").into());
-            self.popover = Some(Popover::Shortcuts);
-            return self.configure_input();
-        }
         self.popover = None;
         self.error = None;
         if self.prepared {
@@ -106,11 +97,12 @@ impl App {
                     self.shortcuts_failed = false;
                 }
                 Shortcut::Unavailable => {
+                    self.shortcuts_ready = false;
                     self.shortcuts_failed = true;
                     if self.state == State::Ready {
                         self.popover = Some(Popover::Shortcuts);
-                        tasks.push(self.configure_input());
                     }
+                    tasks.push(self.configure_input());
                 }
                 Shortcut::Record => tasks.push(if self.state == State::Ready {
                     self.prepare()
