@@ -290,7 +290,21 @@ fn decode_frame(buffer: &mut pw::buffer::Buffer<'_>, data: &StreamData) -> Resul
         .and_then(|bytes| bytes.checked_add(width as usize * 4))
         .ok_or_else(|| backend("Screen capture frame is too large"))?;
     if length > plane.chunk().size() as usize {
-        return Err(backend("Screen capture frame is incomplete"));
+        return Err(backend(format!(
+            "Screen capture frame is incomplete: format {:?}, {}x{}, \
+             chunk offset {}, chunk size {}, stride {}, required {}, \
+             plane capacity {}, map offset {}, modifier {}",
+            plane.type_(),
+            width,
+            height,
+            offset,
+            plane.chunk().size(),
+            stride,
+            length,
+            plane.as_raw().maxsize,
+            plane.as_raw().mapoffset,
+            data.format.modifier(),
+        )));
     }
     let rgba = if plane.type_() == spa::buffer::DataType::DmaBuf {
         read_linear_dma_buf(plane, data.format, offset, length, stride as usize)?
