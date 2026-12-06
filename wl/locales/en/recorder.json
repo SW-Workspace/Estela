@@ -38,7 +38,7 @@
   "fps": "Frame rate",
   "shortcuts": "Ctrl+Shift+8  Record / stop     Ctrl+Shift+9  Pause / resume",
   "shortcuts-pending": "Waiting for global shortcut permission…",
-  "shortcuts-failed": "Global shortcuts are unavailable. Full-screen recording requires shortcut permission to hide the controls safely.",
+  "shortcuts-failed": "Global shortcuts are unavailable. Recording controls stay visible and may appear in screen recordings.",
   "hidden-bar": "Controls hide while recording this screen. Use the global shortcuts to pause or stop.",
   "wayland-zoom": "This source includes the system cursor. Click events are unavailable, so click-based zoom is unavailable.",
   "error": "Could not complete the operation",
