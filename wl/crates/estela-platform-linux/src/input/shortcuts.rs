@@ -1,7 +1,7 @@
 use std::sync::mpsc::Sender;
 
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
-use futures_util::StreamExt;
+use futures_util::{future::Either, StreamExt};
 use x11rb::{
     connection::Connection,
     protocol::xproto::{ConnectionExt, GrabMode, ModMask},
@@ -18,7 +18,8 @@ pub fn listen(sender: Sender<Shortcut>, descriptions: [String; 2]) {
         } else {
             x11(&sender)
         };
-        if result.is_err() {
+        if let Err(error) = result {
+            eprintln!("Global shortcuts unavailable: {error}");
             let _ = sender.send(Shortcut::Unavailable);
         }
     });
@@ -28,7 +29,7 @@ async fn portal(
     sender: &Sender<Shortcut>,
     descriptions: [String; 2],
 ) -> std::result::Result<(), String> {
-    crate::portal_runtime::register_application().await;
+    crate::portal_runtime::require_registered_application().await?;
     let proxy = GlobalShortcuts::new()
         .await
         .map_err(|error| error.to_string())?;
@@ -40,35 +41,61 @@ async fn portal(
         NewShortcut::new("record", &descriptions[0]).preferred_trigger("CTRL+SHIFT+8"),
         NewShortcut::new("pause", &descriptions[1]).preferred_trigger("CTRL+SHIFT+9"),
     ];
-    proxy
+    let response = proxy
         .bind_shortcuts(&session, &shortcuts, None, Default::default())
         .await
         .map_err(|error| error.to_string())?
         .response()
         .map_err(|error| error.to_string())?;
+    if !["record", "pause"].iter().all(|id| {
+        response
+            .shortcuts()
+            .iter()
+            .any(|shortcut| shortcut.id() == *id)
+    }) {
+        return Err("The portal did not bind both recording shortcuts".into());
+    }
     let session_path = serde_json::to_value(&session).map_err(|error| error.to_string())?;
     let mut events = proxy
         .receive_activated()
         .await
         .map_err(|error| error.to_string())?;
+    let mut closed = session
+        .receive_closed()
+        .await
+        .map_err(|error| error.to_string())?;
     sender
         .send(Shortcut::Ready)
         .map_err(|error| error.to_string())?;
-    while let Some(event) = events.next().await {
+    loop {
+        let activation = events.next();
+        let closure = closed.next();
+        futures_util::pin_mut!(activation, closure);
+        let event = match futures_util::future::select(activation, closure).await {
+            Either::Left((Some(event), _)) => event,
+            _ => break,
+        };
         if Some(event.session_handle().as_str()) != session_path.as_str() {
             continue;
         }
-        let shortcut = if event.shortcut_id() == "record" {
-            Shortcut::Record
-        } else {
-            Shortcut::Pause
+        let Some(shortcut) = shortcut_for_id(event.shortcut_id()) else {
+            continue;
         };
         if sender.send(shortcut).is_err() {
-            break;
+            let _ = session.close().await;
+            return Ok(());
         }
     }
     let _ = session.close().await;
-    Ok(())
+    Err("The global shortcuts portal session closed".into())
+}
+
+fn shortcut_for_id(id: &str) -> Option<Shortcut> {
+    match id {
+        "record" => Some(Shortcut::Record),
+        "pause" => Some(Shortcut::Pause),
+        _ => None,
+    }
 }
 
 fn x11(sender: &Sender<Shortcut>) -> std::result::Result<(), String> {
@@ -131,5 +158,17 @@ fn x11(sender: &Sender<Shortcut>) -> std::result::Result<(), String> {
                 return Ok(());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_portal_shortcuts_do_not_pause_recording() {
+        assert_eq!(shortcut_for_id("record"), Some(Shortcut::Record));
+        assert_eq!(shortcut_for_id("pause"), Some(Shortcut::Pause));
+        assert_eq!(shortcut_for_id("unknown"), None);
     }
 }
