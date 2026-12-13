@@ -91,6 +91,9 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
             guard phase == .paused else { return }
             timeline.resume(at: .hostNow)
             phase = .recording
+            if let latestFrame, let time = timeline.recordedTime(at: .hostNow) {
+                video?.append(latestFrame, at: time)
+            }
         }
     }
 
