@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		E5A000000000000000000101 /* EstelaDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = E5A000000000000000000201 /* EstelaDesignSystem */; };
 		E5A000000000000000000102 /* EstelaPresentation in Frameworks */ = {isa = PBXBuildFile; productRef = E5A000000000000000000202 /* EstelaPresentation */; };
+		E5A000000000000000000103 /* EstelaDomain in Frameworks */ = {isa = PBXBuildFile; productRef = E5A000000000000000000203 /* EstelaDomain */; };
+		E5A000000000000000000104 /* EstelaData in Frameworks */ = {isa = PBXBuildFile; productRef = E5A000000000000000000204 /* EstelaData */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +48,8 @@
 			files = (
 				E5A000000000000000000101 /* EstelaDesignSystem in Frameworks */,
 				E5A000000000000000000102 /* EstelaPresentation in Frameworks */,
+				E5A000000000000000000103 /* EstelaDomain in Frameworks */,
+				E5A000000000000000000104 /* EstelaData in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -99,6 +103,8 @@
 			packageProductDependencies = (
 				E5A000000000000000000201 /* EstelaDesignSystem */,
 				E5A000000000000000000202 /* EstelaPresentation */,
+				E5A000000000000000000203 /* EstelaDomain */,
+				E5A000000000000000000204 /* EstelaData */,
 			);
 			productName = Estela;
 			productReference = E5A000000000000000000501 /* Estela.app */;
@@ -364,6 +370,14 @@
 		E5A000000000000000000202 /* EstelaPresentation */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EstelaPresentation;
+		};
+		E5A000000000000000000203 /* EstelaDomain */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EstelaDomain;
+		};
+		E5A000000000000000000204 /* EstelaData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EstelaData;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

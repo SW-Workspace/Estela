@@ -39,12 +39,26 @@ struct CopyCatalogTests {
     }
 
     @Test(arguments: Copy.allCases)
-    func everyKeyIsTranslated(copy: Copy) throws {
-        let entry = try #require(try loadCatalog().strings[copy.rawValue])
-        for language in Self.requiredLanguages {
-            let unit = try #require(entry.localizations?[language]?.stringUnit)
-            #expect(unit.state == "translated")
-            #expect(!unit.value.isEmpty)
+    func everyCopyKeyIsInTheCatalog(copy: Copy) throws {
+        #expect(try loadCatalog().strings[copy.rawValue] != nil)
+    }
+
+    @Test func everyCatalogEntryIsTranslated() throws {
+        for (key, entry) in try loadCatalog().strings {
+            for language in Self.requiredLanguages {
+                let unit = try #require(entry.localizations?[language]?.stringUnit, "\(key) lacks \(language)")
+                #expect(unit.state == "translated")
+                #expect(!unit.value.isEmpty)
+            }
+        }
+    }
+
+    @Test func formatPlaceholdersMatchAcrossLanguages() throws {
+        for (key, entry) in try loadCatalog().strings {
+            let placeholders = Self.requiredLanguages.map { language in
+                entry.localizations?[language]?.stringUnit.value.components(separatedBy: "%@").count
+            }
+            #expect(Set(placeholders).count == 1, "\(key)")
         }
     }
 }
