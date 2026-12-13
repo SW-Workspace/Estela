@@ -38,10 +38,13 @@ struct FakeMicrophones: MicrophoneProvider {
 
 actor FakeSession: RecordingSession {
     private(set) var calls: [String] = []
+    private(set) var hasFinishedSaving = false
     private let stopError: DomainError?
+    private let saveDuration: Duration
 
-    init(stopError: DomainError? = nil) {
+    init(stopError: DomainError? = nil, saveDuration: Duration = .zero) {
         self.stopError = stopError
+        self.saveDuration = saveDuration
     }
 
     func start() async throws { calls.append("start") }
@@ -52,6 +55,8 @@ actor FakeSession: RecordingSession {
     func stop() async throws -> RecordingProject {
         calls.append("stop")
         if let stopError { throw stopError }
+        try await Task.sleep(for: saveDuration)
+        hasFinishedSaving = true
         return sampleProject()
     }
 }

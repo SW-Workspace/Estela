@@ -26,6 +26,7 @@ public final class RecorderViewModel {
     @ObservationIgnored var clock = RecordingTimeline()
     @ObservationIgnored var session: (any RecordingSession)?
     @ObservationIgnored var countdownTask: Task<Void, Never>?
+    @ObservationIgnored var savingTask: Task<RecordingProject, any Error>?
     @ObservationIgnored var playback: PlaybackViewModel?
 
     public init(

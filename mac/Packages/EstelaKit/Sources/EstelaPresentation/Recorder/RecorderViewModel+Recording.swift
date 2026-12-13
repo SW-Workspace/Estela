@@ -79,7 +79,7 @@ extension RecorderViewModel {
         self.session = nil
         phase = .saving
         do {
-            let project = try await session.stop()
+            let project = try await save(session)
             phase = .ready
             if destination == .playback {
                 presentPlayback(of: project, notice: nil)
@@ -90,6 +90,13 @@ extension RecorderViewModel {
             phase = .ready
             fail(with: error)
         }
+    }
+
+    func save(_ session: any RecordingSession) async throws -> RecordingProject {
+        let saving = Task { try await session.stop() }
+        savingTask = saving
+        defer { savingTask = nil }
+        return try await saving.value
     }
 
     func discardSession() async {
@@ -152,7 +159,7 @@ extension RecorderViewModel {
 
     private func saveInterrupted(_ session: any RecordingSession) async {
         do {
-            let project = try await session.stop()
+            let project = try await save(session)
             phase = .ready
             presentPlayback(of: project, notice: Notice(.sourceClosed))
         } catch {

@@ -174,6 +174,17 @@ struct RecorderViewModelTests {
         #expect(await recorder.session.calls == ["start", "stop"])
     }
 
+    @Test func quittingWhileSavingWaitsForTheSave() async {
+        let fixture = Self(countdown: .off, session: FakeSession(saveDuration: .milliseconds(200)))
+        await fixture.model.launch()
+        await fixture.model.record()
+        let stopping = Task { await fixture.model.stop() }
+        await waitUntil { fixture.model.phase == .saving }
+        await fixture.model.prepareForTermination()
+        #expect(await fixture.recorder.session.hasFinishedSaving)
+        await stopping.value
+    }
+
     private func waitUntil(_ condition: () -> Bool) async {
         for _ in 0..<1_000 where !condition() {
             await Task.yield()

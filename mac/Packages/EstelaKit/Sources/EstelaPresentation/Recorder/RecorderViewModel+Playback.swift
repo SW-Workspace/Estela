@@ -26,7 +26,9 @@ extension RecorderViewModel {
     }
 
     public func prepareForTermination() async {
-        if phase.isCapturing {
+        if let savingTask {
+            _ = await savingTask.result
+        } else if phase.isCapturing {
             await finishCapture(presenting: .none)
         } else {
             await discardSession()
