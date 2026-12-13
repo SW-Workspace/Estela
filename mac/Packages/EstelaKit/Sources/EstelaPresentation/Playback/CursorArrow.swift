@@ -15,9 +15,9 @@ struct CursorArrow: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Self.polygon(Self.outline)
-                .fill(Palette.background)
+                .fill(Palette.cursorOutline)
             Self.polygon(Self.fill)
-                .fill(.white)
+                .fill(Palette.cursorFill)
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .allowsHitTesting(false)

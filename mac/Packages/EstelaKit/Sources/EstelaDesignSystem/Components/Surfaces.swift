@@ -9,7 +9,7 @@ extension View {
     public func pillSurface() -> some View {
         background(Palette.surfaceRaised, in: Capsule())
             .overlay(Capsule().strokeBorder(Palette.border))
-            .shadow(color: .black.opacity(Shadow.opacity), radius: Shadow.radius, y: Shadow.offset)
+            .shadow(color: Palette.shadow.opacity(Shadow.opacity), radius: Shadow.radius, y: Shadow.offset)
     }
 }
 

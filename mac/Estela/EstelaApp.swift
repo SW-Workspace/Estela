@@ -1,15 +1,18 @@
+import EstelaDesignSystem
 import EstelaPresentation
 import SwiftUI
 
 @main
 struct EstelaApp: App {
+    private static let settingsWidth: CGFloat = 360
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         Settings {
             RecorderSettingsView(model: appDelegate.recorder)
-                .padding(24)
-                .frame(width: 360)
+                .padding(Spacing.lg)
+                .frame(width: Self.settingsWidth)
                 .preferredColorScheme(.dark)
         }
         .commands {

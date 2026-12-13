@@ -7,6 +7,9 @@ struct RecordingBar: View {
     private static let sourceChipWidth: CGFloat = 168
     private static let timerTint = 0.13
     private static let elapsedRefresh = 0.25
+    private static let chevronSize: CGFloat = 10
+    private static let badgeIconSize: CGFloat = 14
+    private static let stopIconSize: CGFloat = 13
 
     let model: RecorderViewModel
 
@@ -38,7 +41,7 @@ struct RecordingBar: View {
                 Text(verbatim: sourceName)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconView(.chevronDown, size: 10)
+                IconView(.chevronDown, size: Self.chevronSize)
                     .foregroundStyle(Palette.textSecondary)
             }
             .padding(.horizontal, Spacing.gutter)
@@ -51,7 +54,7 @@ struct RecordingBar: View {
         Spacer(minLength: 0)
         Button { Task { await model.record() } } label: {
             HStack(spacing: Spacing.sm) {
-                IconView(.film, size: 14)
+                IconView(.film, size: Self.badgeIconSize)
                 Text(Copy.record.key)
             }
             .padding(.horizontal, Spacing.md)
@@ -67,7 +70,7 @@ struct RecordingBar: View {
         let tint = isPaused ? Palette.warning : Palette.record
         TimelineView(.periodic(from: .now, by: Self.elapsedRefresh)) { _ in
             HStack(spacing: Spacing.sm) {
-                IconView(.film, size: 14)
+                IconView(.film, size: Self.badgeIconSize)
                     .foregroundStyle(tint)
                 Text(verbatim: ClockFormat.minutesSeconds(model.elapsedSeconds))
                     .font(.estela(size: FontSize.callout).monospacedDigit())
@@ -90,7 +93,7 @@ struct RecordingBar: View {
         ) { Task { await model.togglePause() } }
         Button { Task { await model.stop() } } label: {
             HStack(spacing: Spacing.sm) {
-                IconView(.stop, size: 13)
+                IconView(.stop, size: Self.stopIconSize)
                     .foregroundStyle(Palette.record)
                 Text(Copy.stop.key)
             }
@@ -109,13 +112,15 @@ struct RecordingBar: View {
 }
 
 private struct MicrophoneChip: View {
+    private static let iconSize: CGFloat = 15
+
     let model: RecorderViewModel
 
     var body: some View {
         let isMuted = model.preferences.microphone == .muted
         Button { model.togglePanel(.microphone) } label: {
             HStack(spacing: Spacing.sm) {
-                IconView(isMuted ? .micOff : .mic, size: 15)
+                IconView(isMuted ? .micOff : .mic, size: Self.iconSize)
                 Text((isMuted ? Copy.noAudio : Copy.microphone).key)
                     .font(.estela(size: FontSize.small))
             }

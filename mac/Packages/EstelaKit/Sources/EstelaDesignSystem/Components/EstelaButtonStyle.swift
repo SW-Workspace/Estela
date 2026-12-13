@@ -81,7 +81,8 @@ private struct ButtonAppearance {
         case .secondary:
             (appearance.stroke, appearance.radius) = (Palette.border, Radius.md)
         case .record:
-            (appearance.fill, appearance.hoverFill, appearance.text) = (Palette.record, Palette.record, .white)
+            (appearance.fill, appearance.hoverFill) = (Palette.record, Palette.record)
+            appearance.text = Palette.onAccent
             appearance.glow = Palette.record.opacity(glowOpacity)
             appearance.keepsFillWhenDisabled = true
         case .stop:
