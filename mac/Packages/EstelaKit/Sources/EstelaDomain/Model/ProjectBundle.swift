@@ -1,6 +1,8 @@
 import Foundation
 
-public struct ProjectBundleLayout: Sendable {
+public struct ProjectBundle: Hashable, Sendable {
+    public static let fileExtension = "estela"
+
     public let root: URL
 
     public init(root: URL) {
