@@ -20,9 +20,7 @@ extension RecorderViewModel {
 
     public func playbackDidClose() {
         guard phase == .playback else { return }
-        playback = nil
-        phase = .ready
-        navigation?.showRecorder()
+        returnToRecorder()
     }
 
     public func prepareForTermination() async {
@@ -53,8 +51,13 @@ extension RecorderViewModel {
 
     private func startNewRecording() {
         navigation?.closePlayback()
+        returnToRecorder()
+    }
+
+    private func returnToRecorder() {
         playback = nil
         phase = .ready
         navigation?.showRecorder()
+        Task { await refreshSources() }
     }
 }

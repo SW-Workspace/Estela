@@ -165,6 +165,15 @@ struct RecorderViewModelTests {
         #expect(navigation.playback == nil)
     }
 
+    @Test func openingAtLaunchStillLoadsSourcesForTheNextTake() async throws {
+        model.open(URL(filePath: "/tmp/Take.estela"))
+        await model.launch()
+        #expect(model.sources.isEmpty)
+        try #require(navigation.playback).onNewRecording()
+        await waitUntil { model.selectedSource != nil }
+        #expect(model.selectedSource == display)
+    }
+
     @Test func quittingWhileRecordingSavesWithoutPlayback() async {
         await model.launch()
         await model.record()
