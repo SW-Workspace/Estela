@@ -69,6 +69,9 @@ final class TrackWriter {
     }
 
     func finish(at end: Time) async throws {
+        guard writer.status == .writing else {
+            throw DomainError.writingFailed(writer.error?.localizedDescription ?? writer.outputURL.lastPathComponent)
+        }
         input.markAsFinished()
         writer.endSession(atSourceTime: end.mediaTime)
         await writer.finishWriting()

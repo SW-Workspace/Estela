@@ -111,8 +111,9 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
         if let latestFrame {
             video.append(latestFrame, at: end)
         }
+        let audio = await finishAudio(at: end)
         try await video.finish(at: end)
-        let recording = makeRecording(duration: end, audio: await finishAudio(at: end))
+        let recording = makeRecording(duration: end, audio: audio)
         try ProjectFileStore().save(recording, in: bundles.partial)
         try FileManager.default.moveItem(at: bundles.partial.root, to: bundles.final.root)
         return RecordingProject(bundle: bundles.final, recording: recording)

@@ -34,4 +34,15 @@ struct TrackWriterTests {
         let duration = try await AVURLAsset(url: url).load(.duration)
         #expect(abs(duration.seconds - end.seconds) < 0.05)
     }
+
+    @Test func reportsAFailedWriterInsteadOfFinishingIt() async throws {
+        let directory = try TemporaryDirectory()
+        let url = directory.url.appending(path: "screen.mp4")
+        let writer = try TrackWriter.video(url: url, size: Self.size, frameRate: .sixty)
+        writer.append(try frame(), at: .zero)
+        writer.cancel()
+        await #expect(throws: DomainError.self) {
+            try await writer.finish(at: Time(milliseconds: 100))
+        }
+    }
 }
