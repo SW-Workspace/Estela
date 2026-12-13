@@ -41,9 +41,13 @@ public enum CursorPath {
         size: PixelSize
     ) -> WeightedSum {
         var sum = WeightedSum()
+        var clickTime: Time?
         for event in events {
             let distance = abs((event.time - time).nanoseconds)
-            guard distance < smoothingWindow.nanoseconds, !event.isDown else { break }
+            guard distance < smoothingWindow.nanoseconds, clickTime.map({ $0 == event.time }) ?? true else { break }
+            if event.isDown {
+                clickTime = event.time
+            }
             guard event.isMove else { continue }
             guard let point = visiblePosition(of: event, size: size) else { break }
             let weight = 1 - Double(distance) / Double(smoothingWindow.nanoseconds)

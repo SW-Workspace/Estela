@@ -23,6 +23,15 @@ struct CursorPathTests {
         #expect(CursorPath.position(in: events, at: Time(milliseconds: 60), size: size) == SourcePoint(x: 5, y: 30))
     }
 
+    @Test func keepsTheClickPositionInTheFramesAfterAClick() throws {
+        let events = [
+            move(0, 10, 10), move(16, 10, 10), move(32, 50, 50), click(32), move(48, 90, 90), move(64, 70, 70),
+        ]
+        let size = PixelSize(width: 200, height: 200)
+        let afterClick = try #require(CursorPath.position(in: events, at: Time(milliseconds: 37), size: size))
+        #expect((50.0..<80.0).contains(afterClick.x))
+    }
+
     @Test func hasNoPositionBeforeTheFirstMove() {
         #expect(CursorPath.position(in: [move(50, 1, 1)], at: Time(milliseconds: 10), size: size) == nil)
     }
