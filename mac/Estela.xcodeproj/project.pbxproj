@@ -28,9 +28,23 @@
 		E5A000000000000000000502 /* EstelaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EstelaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		E5A000000000000000000F01 /* Exceptions for "Estela" folder in "Estela" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Estela.entitlements,
+				Info.plist,
+			);
+			target = E5A000000000000000000401 /* Estela */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		E5A000000000000000000601 /* Estela */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E5A000000000000000000F01 /* Exceptions for "Estela" folder in "Estela" target */,
+			);
 			path = Estela;
 			sourceTree = "<group>";
 		};
@@ -266,11 +280,14 @@
 		E5A000000000000000000C03 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Estela/Estela.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Estela/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Estela;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Estela records your voice together with the screen when you choose a microphone.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -284,11 +301,14 @@
 		E5A000000000000000000C04 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Estela/Estela.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Estela/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Estela;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Estela records your voice together with the screen when you choose a microphone.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
