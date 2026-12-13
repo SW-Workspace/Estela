@@ -2,13 +2,18 @@ import AppKit
 import EstelaDomain
 import ScreenCaptureKit
 
-public struct ScreenCaptureSources: CaptureSourceProvider {
+public struct ScreenCaptureSources: CaptureSourceProvider, @unchecked Sendable {
     private static let minimumWindowSide: CGFloat = 64
+    private static let requestedKey = "screenCaptureRequested"
     private static let settingsURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
     )
 
-    public init() {}
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     public func sources() async throws -> [CaptureSource] {
         guard CGPreflightScreenCaptureAccess() else { throw DomainError.screenCaptureDenied }
@@ -24,7 +29,9 @@ public struct ScreenCaptureSources: CaptureSourceProvider {
     }
 
     public func requestAccess() {
-        guard !CGRequestScreenCaptureAccess(), let settingsURL = Self.settingsURL else { return }
+        let hasAskedBefore = defaults.bool(forKey: Self.requestedKey)
+        defaults.set(true, forKey: Self.requestedKey)
+        guard !CGRequestScreenCaptureAccess(), hasAskedBefore, let settingsURL = Self.settingsURL else { return }
         NSWorkspace.shared.open(settingsURL)
     }
 
