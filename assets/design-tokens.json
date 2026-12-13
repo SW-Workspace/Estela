@@ -3,14 +3,22 @@
     "accent": "#7C5CFF",
     "background": "#0E0F12",
     "border": "#2A2E36",
+    "countdownGlow": "#FF6CC1",
+    "record": "#FF453A",
+    "selected": "#362D4E",
+    "stageBottom": "#14253D",
+    "stageTop": "#392764",
     "surface": "#17191E",
     "surfaceRaised": "#1F2228",
     "textPrimary": "#F2F3F5",
-    "textSecondary": "#A1A6B0"
+    "textSecondary": "#A1A6B0",
+    "tileEnd": "#4464A0",
+    "warning": "#FFD60A"
   },
   "spacing": {
     "xs": 4,
     "sm": 8,
+    "gutter": 12,
     "md": 16,
     "lg": 24,
     "xl": 32
@@ -18,13 +26,19 @@
   "radius": {
     "sm": 4,
     "md": 8,
-    "lg": 12
+    "lg": 12,
+    "xl": 16,
+    "pill": 28
   },
   "fontSize": {
     "caption": 11,
+    "small": 12,
     "body": 13,
+    "callout": 14,
+    "headline": 16,
     "title": 20,
-    "display": 28
+    "display": 28,
+    "hero": 96
   },
   "fontFamily": {
     "primary": "Inter Variable"
