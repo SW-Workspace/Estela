@@ -18,6 +18,7 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
     private let target: CaptureTarget
     private let bundles: ReservedBundles
     private let onInterruption: @Sendable () -> Void
+    private let clicks = ClickLatch()
     private let recordedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
     private var stream: SCStream?
     private var phase = Phase.armed
@@ -76,6 +77,7 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
             phase = .recording
             startPointerTimer()
         }
+        await MainActor.run { clicks.start() }
     }
 
     func pause() async {
@@ -132,6 +134,7 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
     }
 
     private func stopStream() async {
+        await MainActor.run { clicks.stop() }
         try? await stream?.stopCapture()
         stream = nil
         queue.sync {}
@@ -187,8 +190,9 @@ final class ScreenCaptureSession: NSObject, RecordingSession, @unchecked Sendabl
     }
 
     private func samplePointer() {
+        let latched = clicks.take()
         guard phase == .recording, let time = timeline.recordedTime(at: .hostNow) else { return }
-        pointer.record(PointerReader.sample(in: target), at: time)
+        pointer.record(PointerReader.sample(in: target, latched: latched), at: time)
     }
 }
 
