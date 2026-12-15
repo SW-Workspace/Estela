@@ -42,6 +42,9 @@ fn fixture() -> (PathBuf, Recording) {
         zoom_trigger: ZoomTrigger::Clicks,
         events: Vec::new(),
         zooms: Vec::new(),
+        camera: None,
+        audio: Vec::new(),
+        edit: Default::default(),
     };
     (path, recording)
 }
@@ -77,5 +80,40 @@ fn rejects_invalid_dimensions_before_writing() {
     let original = fs::read(&path).unwrap();
     assert!(writer::finalize(&path, &recording).is_err());
     assert_eq!(fs::read(&path).unwrap(), original);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn saved_edits_win_over_the_original_metadata_without_touching_media() {
+    use estela_model::{Backdrop, Gradient, TimeRange};
+
+    let (path, mut recording) = fixture();
+    let media = fs::read(&path).unwrap();
+    writer::finalize(&path, &recording).unwrap();
+    recording.edit.style.backdrop = Backdrop::Gradient(Gradient::Coral);
+    recording.edit.trim = Some(TimeRange {
+        start: Time(500_000_000),
+        end: Time(1_500_000_000),
+    });
+    writer::save(&path, &recording).unwrap();
+    let reopened = reader::open(&path).unwrap();
+    assert_eq!(reopened.edit, recording.edit);
+    let saved = fs::read(&path).unwrap();
+    assert_eq!(&saved[12..media.len()], &media[12..]);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn version_one_metadata_without_edits_still_opens() {
+    let (path, recording) = fixture();
+    let mut value = serde_json::to_value(&recording).unwrap();
+    let object = value.as_object_mut().unwrap();
+    for key in ["camera", "audio", "edit"] {
+        object.remove(key);
+    }
+    let legacy: Recording = serde_json::from_value(value).unwrap();
+    writer::finalize(&path, &legacy).unwrap();
+    let reopened = reader::open(&path).unwrap();
+    assert!(reopened.camera.is_none() && reopened.audio.is_empty());
     fs::remove_file(path).unwrap();
 }

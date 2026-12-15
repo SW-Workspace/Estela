@@ -101,7 +101,8 @@ fn read_index(file: &mut File, index: &[u8; 16], file_length: u64) -> Result<Rec
     if crc32fast::hash(&payload) != crc {
         return Err(Error::Invalid("Recording metadata checksum failed".into()));
     }
-    let recording: Recording = serde_json::from_slice(&payload)?;
+    let mut recording: Recording = serde_json::from_slice(&payload)?;
     recording.validate()?;
+    recording.edit = recording.edit.sanitized(recording.duration);
     Ok(recording)
 }

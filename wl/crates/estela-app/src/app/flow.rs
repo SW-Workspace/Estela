@@ -194,6 +194,7 @@ impl App {
                 ));
             }
         }
+        self.poll_export();
         if let Some(player) = &self.player {
             for event in player.events.try_iter() {
                 match event {
@@ -208,10 +209,7 @@ impl App {
                             self.position = seconds;
                         }
                     }
-                    preview::Event::End => {
-                        self.playing = false;
-                        self.position = self.duration();
-                    }
+                    preview::Event::End => self.playing = false,
                     preview::Event::AudioFailed(error) => {
                         self.popover = Some(Popover::Shortcuts);
                         self.error = Some(error);

@@ -8,14 +8,14 @@ use windows::Win32::{
 
 use crate::Result;
 
-pub(super) struct Runtime {
+pub(crate) struct Runtime {
     started: bool,
     uninitialize: bool,
     _thread: PhantomData<Rc<()>>,
 }
 
 impl Runtime {
-    pub(super) fn start() -> Result<Self> {
+    pub(crate) fn start() -> Result<Self> {
         // SAFETY: The runtime balances initialization on this same thread.
         let status = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if status.is_err() && status != RPC_E_CHANGED_MODE {

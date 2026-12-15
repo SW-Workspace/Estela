@@ -21,12 +21,12 @@ pub use estela_platform_win::window::{
 #[cfg(target_os = "linux")]
 pub use estela_platform_linux::encoding::recording_backends;
 #[cfg(target_os = "linux")]
-pub use estela_platform_linux::microphone;
+pub use estela_platform_linux::{camera, microphone};
 
 #[cfg(windows)]
 pub use estela_platform_win::encoding::recording_backends;
 #[cfg(windows)]
-pub use estela_platform_win::microphone;
+pub use estela_platform_win::{camera, microphone};
 
 #[cfg(windows)]
 pub use estela_platform_win::encoding::native_factory;
@@ -34,15 +34,16 @@ pub use estela_platform_win::encoding::native_factory;
 pub(crate) fn play_preview_audio(
     path: &Path,
     seconds: f64,
+    streams: &[usize],
 ) -> estela_media_ffmpeg::Result<AudioOutput> {
     #[cfg(windows)]
     {
-        AudioOutput::ffplay(path, seconds)
+        AudioOutput::ffplay(path, seconds, streams)
     }
 
     #[cfg(target_os = "linux")]
     {
-        AudioOutput::pulse(path, seconds)
+        AudioOutput::pulse(path, seconds, streams)
     }
 }
 

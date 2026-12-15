@@ -1,5 +1,16 @@
 pub use estela_capture::session::{Frame, Shortcut, Source, SourceKind, SourceSelection};
-pub use estela_format::tracks::{Recording, ZoomTrigger};
+pub use estela_format::tracks::{AudioSource, CameraTrack, Recording, ZoomTrigger};
+pub use estela_model::{
+    Activation, Backdrop, CameraOverlay, CameraShape, Gradient, Point, RecordingEdit, Style, Time,
+    TimeRange, Visibility,
+};
+
+pub use crate::{
+    compose::canvas,
+    export::{Event as ExportEvent, Export},
+    preview::PREVIEW_BOUNDS,
+};
+pub use estela_render::layout::{camera_rect, Rect};
 
 pub fn sources() -> crate::Result<Vec<Source>> {
     Ok(crate::platform::sources()?)
@@ -7,6 +18,11 @@ pub fn sources() -> crate::Result<Vec<Source>> {
 
 pub fn open(path: &std::path::Path) -> crate::Result<Recording> {
     Ok(estela_format::reader::open(path)?)
+}
+
+/// Stores the editor changes in the recording without touching its media.
+pub fn save(path: &std::path::Path, recording: &Recording) -> crate::Result<()> {
+    Ok(estela_format::writer::save(path, recording)?)
 }
 
 pub fn exclude_window(id: u64) -> bool {

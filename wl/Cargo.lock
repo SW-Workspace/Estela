@@ -900,7 +900,9 @@ dependencies = [
  "estela-media",
  "estela-model",
  "estela-motion",
+ "pollster",
  "thiserror 2.0.18",
+ "wgpu",
 ]
 
 [[package]]

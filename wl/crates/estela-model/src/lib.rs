@@ -5,6 +5,7 @@ pub mod event;
 pub mod geometry;
 pub mod ids;
 pub mod project;
+pub mod style;
 pub mod time;
 
 #[derive(Debug, thiserror::Error)]
@@ -16,4 +17,4 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub use {color::*, edit::*, event::*, geometry::*, ids::*, project::*, time::*};
+pub use {color::*, edit::*, event::*, geometry::*, ids::*, project::*, style::*, time::*};

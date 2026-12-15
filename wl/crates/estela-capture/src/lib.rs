@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod camera;
 pub mod clock;
 pub mod error;
 pub mod input;

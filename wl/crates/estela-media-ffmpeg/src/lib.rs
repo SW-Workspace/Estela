@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod audio_output;
+pub mod camera;
 pub mod caps;
 pub mod convert;
 pub mod decode;

@@ -1,3 +1,4 @@
+mod editing;
 mod flow;
 mod update;
 
@@ -17,6 +18,8 @@ use estela_engine::{
 };
 
 use crate::{localization::Strings, message::Message, windows::recording_bar};
+
+pub(crate) use editing::{Editor, EditorTab};
 
 const BAR_SIZE: Size = Size::new(600.0, 440.0);
 const PREVIEW_SIZE: Size = Size::new(960.0, 600.0);
@@ -41,6 +44,7 @@ pub(crate) enum State {
 pub enum Popover {
     Source,
     Microphone,
+    Camera,
     Menu,
     Settings,
     Shortcuts,
@@ -51,6 +55,7 @@ impl Popover {
         match self {
             Self::Source => (360, 340),
             Self::Microphone => (300, 200),
+            Self::Camera => (300, 220),
             Self::Menu => (260, 200),
             Self::Settings => (360, 220),
             Self::Shortcuts => (480, 340),
@@ -67,6 +72,10 @@ pub(crate) struct Preferences {
     pub microphone_enabled: bool,
     #[serde(default)]
     pub microphone_id: Option<String>,
+    #[serde(default)]
+    pub system_audio: bool,
+    #[serde(default)]
+    pub camera_id: Option<String>,
 }
 
 impl Default for Preferences {
@@ -77,6 +86,8 @@ impl Default for Preferences {
             position: None,
             microphone_enabled: false,
             microphone_id: None,
+            system_audio: false,
+            camera_id: None,
         }
     }
 }
@@ -92,6 +103,18 @@ impl Preferences {
             .clone()
             .map_or(MicrophoneInput::Default, MicrophoneInput::Device)
     }
+
+    pub(crate) fn take_options(&self) -> recording::TakeOptions {
+        recording::TakeOptions {
+            microphone: self.microphone(),
+            system_audio: if self.system_audio {
+                api::Activation::Enabled
+            } else {
+                api::Activation::Disabled
+            },
+            camera: self.camera_id.clone(),
+        }
+    }
 }
 
 pub struct App {
@@ -103,6 +126,8 @@ pub struct App {
     pub(crate) sources: Vec<Source>,
     pub(crate) microphones: Vec<recording::MicrophoneDevice>,
     pub(crate) microphone_error: bool,
+    pub(crate) cameras: Vec<recording::CameraDevice>,
+    pub(crate) camera_error: bool,
     pub(crate) selected: Option<Source>,
     pub(crate) kind: SourceKind,
     pub(crate) error: Option<String>,
@@ -114,7 +139,7 @@ pub struct App {
     pub(crate) position: f64,
     seek_target: Option<f64>,
     pub(crate) playing: bool,
-    pub(crate) autozoom: bool,
+    pub(crate) editor: Editor,
     pub(crate) shortcuts_ready: bool,
     pub(crate) shortcuts_failed: bool,
     pub(crate) embedded: bool,
@@ -175,6 +200,8 @@ impl App {
             sources: Vec::new(),
             microphones: Vec::new(),
             microphone_error: false,
+            cameras: Vec::new(),
+            camera_error: false,
             selected: None,
             kind: SourceKind::Display,
             error: None,
@@ -186,7 +213,7 @@ impl App {
             position: 0.0,
             seek_target: None,
             playing: false,
-            autozoom: true,
+            editor: Editor::default(),
             shortcuts_ready: false,
             shortcuts_failed: false,
             embedded: false,
@@ -404,7 +431,9 @@ fn refresh() -> Task<Message> {
 fn load(path: PathBuf) -> Task<Message> {
     Task::perform(
         async move {
-            let result = api::open(&path).map_err(|error| error.to_string());
+            let result = api::open(&path)
+                .map(Box::new)
+                .map_err(|error| error.to_string());
             (path, result)
         },
         |(path, result)| Message::Loaded(path, result),

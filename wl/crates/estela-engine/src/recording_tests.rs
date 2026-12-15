@@ -190,7 +190,10 @@ fn selected_microphone_stays_aligned_across_a_pause() {
 
     wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
     commands
-        .send(Command::StartWithMicrophone(MicrophoneInput::Device(input)))
+        .send(Command::StartWith(TakeOptions {
+            microphone: MicrophoneInput::Device(input),
+            ..TakeOptions::default()
+        }))
         .unwrap();
     wait_for(
         &events,
@@ -226,4 +229,103 @@ fn selected_microphone_stays_aligned_across_a_pause() {
         let window = &samples[center..center + 2_400];
         assert!(window.iter().any(|sample| sample.unsigned_abs() > 100));
     }
+}
+
+#[test]
+#[ignore = "Requires FFmpeg, a webcam and a running system audio service."]
+fn camera_and_system_audio_become_separate_tracks() {
+    let camera = cameras().unwrap().into_iter().next().unwrap();
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("estela-tracks-{unique}.estela"));
+    let output = path.clone();
+    let (commands, receiver) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        if let Err(error) = record_session(Box::new(TestSource), output, 30, receiver, &sender) {
+            sender.send(Event::Failed(error.to_string())).unwrap();
+        }
+    });
+
+    wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
+    commands
+        .send(Command::StartWith(TakeOptions {
+            microphone: MicrophoneInput::Muted,
+            system_audio: estela_model::Activation::Enabled,
+            camera: Some(camera.id),
+        }))
+        .unwrap();
+    wait_for(
+        &events,
+        |event| matches!(event, Event::Progress { seconds } if *seconds >= 1.0),
+    );
+    commands.send(Command::Stop).unwrap();
+    wait_for(&events, |event| matches!(event, Event::Finished { .. }));
+    worker.join().unwrap();
+
+    let recording = estela_format::reader::open(&path).unwrap();
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,width,height",
+        ])
+        .args(["-of", "csv=p=0"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let exported = path.with_extension("mp4");
+    export_trimmed(&path, &recording, &exported);
+    std::fs::remove_file(exported).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let streams = String::from_utf8(probe.stdout).unwrap();
+    let expected_camera = format!("video,{},{}", CAMERA_SIZE.0, CAMERA_SIZE.1);
+    let audio_streams = streams
+        .lines()
+        .filter(|line| line.starts_with("audio"))
+        .count();
+    assert_eq!(
+        recording.audio,
+        [estela_format::tracks::AudioSource::System]
+    );
+    assert!(recording.camera.is_some());
+    assert!(streams.contains(&expected_camera), "{streams}");
+    assert_eq!(audio_streams, 1, "{streams}");
+}
+
+fn export_trimmed(path: &std::path::Path, recording: &Recording, output: &std::path::Path) {
+    use estela_model::{Time, TimeRange};
+
+    let mut edited = recording.clone();
+    edited.edit.trim = Some(TimeRange {
+        start: Time(200_000_000),
+        end: Time(700_000_000),
+    });
+    let export = crate::export::Export::start(path.to_owned(), edited, output.to_owned());
+    loop {
+        match export.events.recv_timeout(Duration::from_secs(60)).unwrap() {
+            crate::export::Event::Finished(_) => break,
+            crate::export::Event::Progress(_) => {}
+            event => panic!("{event:?}"),
+        }
+    }
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:stream=codec_type",
+        ])
+        .args(["-of", "csv=p=0"])
+        .arg(output)
+        .output()
+        .unwrap();
+    let report = String::from_utf8(probe.stdout).unwrap();
+    let duration: f64 = report.lines().last().unwrap().parse().unwrap();
+    assert!((duration - 0.5).abs() < 0.1, "{report}");
+    assert_eq!(report.lines().filter(|line| *line == "video").count(), 1);
+    assert_eq!(report.lines().filter(|line| *line == "audio").count(), 1);
 }

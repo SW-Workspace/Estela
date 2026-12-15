@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 pub mod api;
+pub mod compose;
 pub mod decoder_pool;
 pub mod export;
+mod frames;
 pub mod gpu;
 pub mod platform;
 pub mod preview;
@@ -21,6 +23,10 @@ pub enum Error {
     Format(#[from] estela_format::Error),
     #[error(transparent)]
     Media(#[from] estela_media_ffmpeg::Error),
+    #[error("Rendering failed: {0}")]
+    Render(String),
+    #[error("Export cancelled")]
+    Cancelled,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
