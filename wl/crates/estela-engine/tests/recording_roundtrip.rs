@@ -56,7 +56,7 @@ fn records_reopens_seeks_and_previews_automatic_zoom_without_changing_original()
         },
     ];
     let mut recording = Recording {
-        version: 1,
+        version: estela_format::tracks::CURRENT_VERSION,
         title: "Round trip".into(),
         width: size.0,
         height: size.1,
@@ -67,6 +67,9 @@ fn records_reopens_seeks_and_previews_automatic_zoom_without_changing_original()
         zoom_trigger: ZoomTrigger::Clicks,
         events,
         zooms: Vec::new(),
+        camera: None,
+        audio: Vec::new(),
+        edit: Default::default(),
     };
     recording.zooms =
         estela_motion::autozoom::generate(&recording.events, size, recording.duration);

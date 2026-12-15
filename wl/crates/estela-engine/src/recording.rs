@@ -200,14 +200,15 @@ fn record_session(
         return Ok(());
     }
     finished.map_err(|error| Error::Recording(error.to_string()))?;
-    if let Some(microphone) = microphone {
-        microphone.mux(&partial)?;
-    }
     let mut recording = timeline.recording(
         path.file_stem()
             .and_then(|stem| stem.to_str())
             .unwrap_or("Recording"),
     );
+    if let Some(microphone) = microphone {
+        microphone.mux(&partial)?;
+        recording.audio.push(estela_format::tracks::AudioSource::Microphone);
+    }
     recording.zooms = match trigger {
         ZoomTrigger::Clicks => {
             estela_motion::autozoom::generate(&recording.events, size, recording.duration)
@@ -391,7 +392,7 @@ impl Timeline {
 
     fn recording(&self, title: &str) -> Recording {
         Recording {
-            version: 1,
+            version: estela_format::tracks::CURRENT_VERSION,
             title: title.into(),
             width: self.frame.width,
             height: self.frame.height,
@@ -402,6 +403,9 @@ impl Timeline {
             zoom_trigger: self.trigger,
             events: self.events.clone(),
             zooms: Vec::new(),
+            camera: None,
+            audio: Vec::new(),
+            edit: Default::default(),
         }
     }
 }

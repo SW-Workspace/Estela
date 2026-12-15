@@ -13,6 +13,9 @@ iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tin
 libm = "=0.2.16"
 crc32fast = "=1.5.0"
 raw-window-handle = "=0.6.2"
+# Must match the wgpu version used by the pinned iced release.
+wgpu = "=27.0.1"
+pollster = "=1.0.1"
 
 crossbeam-channel = "=0.5.15"
 serde = { version = "=1.0.228", features = ["derive"] }
