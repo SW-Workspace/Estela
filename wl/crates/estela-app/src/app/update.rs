@@ -201,11 +201,14 @@ impl App {
                     return self.stop(false);
                 }
                 self.recorder.take();
+                self.save_edits();
                 self.player.take();
                 return self.exit();
             }
             Message::Dismiss => self.error = None,
             Message::New => {
+                self.save_edits();
+                self.editor = Editor::default();
                 self.fullscreen = false;
                 self.popover = None;
                 self.player.take();
@@ -230,6 +233,7 @@ impl App {
                 );
             }
             Message::Picked(Some(path)) => {
+                self.save_edits();
                 self.state = State::Loading;
                 return Task::batch([load(path), self.configure_input()]);
             }
@@ -243,7 +247,7 @@ impl App {
                     self.image = None;
                     self.position = 0.0;
                     self.playing = false;
-                    self.autozoom = true;
+                    self.editor = Editor::default();
                     self.state = State::Playback;
                     return self.update_preview_window();
                 }
@@ -300,17 +304,8 @@ impl App {
                     player.send(preview::Command::Seek(self.position));
                 }
             }
-            Message::AutoZoom(enabled) => {
-                self.autozoom = enabled;
-                if let (Some(player), Some(recording)) = (&self.player, self.recording.as_mut()) {
-                    recording.edit.autozoom = if enabled {
-                        api::Activation::Enabled
-                    } else {
-                        api::Activation::Disabled
-                    };
-                    player.send(preview::Command::Edit(recording.edit));
-                }
-            }
+            Message::AutoZoom(enabled) => self.set_autozoom(enabled),
+            Message::Edit(edit) => return self.edit(edit),
             Message::Fullscreen => {
                 self.fullscreen = !self.fullscreen;
                 return window::set_mode(

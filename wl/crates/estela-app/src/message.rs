@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use estela_engine::{
-    api::{Recording, Source, SourceKind},
+    api::{Backdrop, CameraShape, Recording, Source, SourceKind},
     recording::{CameraDevice, MicrophoneDevice, MicrophoneInput},
 };
 
@@ -49,4 +49,29 @@ pub enum Message {
     Step(i32),
     AutoZoom(bool),
     Fullscreen,
+    Edit(Edit),
+}
+
+/// Changes made in the editor window.
+#[derive(Debug, Clone)]
+pub enum Edit {
+    Tab(crate::app::EditorTab),
+    Backdrop(Backdrop),
+    Padding(f64),
+    CameraVisible(bool),
+    CameraShape(CameraShape),
+    CameraSize(f64),
+    /// Pointer position over the preview, as fractions of the canvas.
+    Pointer(iced::Point),
+    Press,
+    Release,
+    Microphone(bool),
+    SystemAudio(bool),
+    TrimStart,
+    TrimEnd,
+    TrimReset,
+    Export,
+    ExportTo(Option<PathBuf>),
+    CancelExport,
+    DismissExport,
 }

@@ -5,6 +5,13 @@ pub use estela_model::{
     TimeRange, Visibility,
 };
 
+pub use crate::{
+    compose::canvas,
+    export::{Event as ExportEvent, Export},
+    preview::PREVIEW_BOUNDS,
+};
+pub use estela_render::layout::{camera_rect, Rect};
+
 pub fn sources() -> crate::Result<Vec<Source>> {
     Ok(crate::platform::sources()?)
 }

@@ -1,3 +1,4 @@
+mod editing;
 mod flow;
 mod update;
 
@@ -17,6 +18,8 @@ use estela_engine::{
 };
 
 use crate::{localization::Strings, message::Message, windows::recording_bar};
+
+pub(crate) use editing::{Editor, EditorTab};
 
 const BAR_SIZE: Size = Size::new(600.0, 440.0);
 const PREVIEW_SIZE: Size = Size::new(960.0, 600.0);
@@ -136,7 +139,7 @@ pub struct App {
     pub(crate) position: f64,
     seek_target: Option<f64>,
     pub(crate) playing: bool,
-    pub(crate) autozoom: bool,
+    pub(crate) editor: Editor,
     pub(crate) shortcuts_ready: bool,
     pub(crate) shortcuts_failed: bool,
     pub(crate) embedded: bool,
@@ -210,7 +213,7 @@ impl App {
             position: 0.0,
             seek_target: None,
             playing: false,
-            autozoom: true,
+            editor: Editor::default(),
             shortcuts_ready: false,
             shortcuts_failed: false,
             embedded: false,

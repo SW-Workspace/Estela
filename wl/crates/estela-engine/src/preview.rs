@@ -16,7 +16,8 @@ use crate::{
 
 mod audio;
 
-const PREVIEW_BOUNDS: (f64, f64) = (960.0, 540.0);
+/// Largest preview frame; the editor maps pointer positions with it.
+pub const PREVIEW_BOUNDS: (f64, f64) = (960.0, 540.0);
 const IDLE_SLEEP: Duration = Duration::from_millis(15);
 
 #[derive(Debug, Clone)]
