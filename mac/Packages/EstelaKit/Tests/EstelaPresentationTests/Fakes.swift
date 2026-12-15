@@ -21,8 +21,10 @@ func sampleProject() -> RecordingProject {
 
 struct FakeSources: CaptureSourceProvider {
     var error: DomainError?
+    var delay = Duration.zero
 
     func sources() async throws -> [CaptureSource] {
+        try await Task.sleep(for: delay)
         if let error { throw error }
         return [window, display]
     }

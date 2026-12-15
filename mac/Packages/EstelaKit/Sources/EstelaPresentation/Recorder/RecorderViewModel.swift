@@ -59,7 +59,8 @@ public final class RecorderViewModel {
             sources = try await dependencies.sources.sources()
             selectFirstSource()
         } catch {
-            show(Notice(error), in: .source)
+            notice = Notice(error)
+            panel = panel ?? .source
         }
     }
 

@@ -19,13 +19,14 @@ struct RecorderViewModelTests {
         countdown: Countdown,
         session: FakeSession = FakeSession(),
         sourcesError: DomainError? = nil,
+        sourcesDelay: Duration = .zero,
         shortcutStatus: ShortcutStatus = .ready
     ) {
         recorder = FakeRecorder(session: session)
         preferences = MemoryPreferences(RecorderPreferences(countdown: countdown))
         shortcuts = FakeShortcuts(status: shortcutStatus)
         let dependencies = RecorderDependencies(
-            sources: FakeSources(error: sourcesError),
+            sources: FakeSources(error: sourcesError, delay: sourcesDelay),
             microphones: FakeMicrophones(),
             recorder: recorder,
             store: FakeStore(),
@@ -53,6 +54,16 @@ struct RecorderViewModelTests {
         let model = Self(countdown: .off, sourcesError: .screenCaptureDenied).model
         await model.launch()
         #expect(model.panel == .source)
+        #expect(model.notice == Notice(.screenPermissionError))
+    }
+
+    @Test func lateSourceFailureKeepsThePanelTheUserOpened() async {
+        let model = Self(countdown: .off, sourcesError: .screenCaptureDenied, sourcesDelay: .milliseconds(100)).model
+        let launching = Task { await model.launch() }
+        await Task.yield()
+        model.togglePanel(.menu)
+        await launching.value
+        #expect(model.panel == .menu)
         #expect(model.notice == Notice(.screenPermissionError))
     }
 
