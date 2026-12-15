@@ -1,4 +1,4 @@
-public struct Time: Hashable, Comparable, Sendable {
+public struct Time: Hashable, Comparable, Codable, Sendable {
     public static let zero = Time(nanoseconds: 0)
 
     private static let nanosecondsPerSecond: Double = 1_000_000_000
@@ -16,6 +16,19 @@ public struct Time: Hashable, Comparable, Sendable {
         self.nanoseconds = Int64(nanoseconds)
     }
 
+    public init(milliseconds: Int64) {
+        self.nanoseconds = milliseconds * 1_000_000
+    }
+
+    public init(from decoder: any Decoder) throws {
+        nanoseconds = try decoder.singleValueContainer().decode(Int64.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(nanoseconds)
+    }
+
     public var seconds: Double {
         Double(nanoseconds) / Self.nanosecondsPerSecond
     }
@@ -30,5 +43,9 @@ public struct Time: Hashable, Comparable, Sendable {
 
     public static func - (lhs: Time, rhs: Time) -> Time {
         Time(nanoseconds: lhs.nanoseconds - rhs.nanoseconds)
+    }
+
+    public static func += (lhs: inout Time, rhs: Time) {
+        lhs = lhs + rhs
     }
 }

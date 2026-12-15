@@ -14,8 +14,8 @@ let package = Package(
     targets: [
         .target(name: "EstelaDomain"),
         .target(name: "EstelaData", dependencies: ["EstelaDomain"]),
-        .target(name: "EstelaDesignSystem", resources: [.copy("Resources/Fonts")]),
-        .target(name: "EstelaPresentation", dependencies: ["EstelaDesignSystem"]),
+        .target(name: "EstelaDesignSystem", resources: [.copy("Resources/Fonts"), .copy("Resources/Icons")]),
+        .target(name: "EstelaPresentation", dependencies: ["EstelaDomain", "EstelaDesignSystem"]),
         .testTarget(name: "EstelaDomainTests", dependencies: ["EstelaDomain"]),
         .testTarget(name: "EstelaDataTests", dependencies: ["EstelaData"]),
         .testTarget(name: "EstelaDesignSystemTests", dependencies: ["EstelaDesignSystem"]),

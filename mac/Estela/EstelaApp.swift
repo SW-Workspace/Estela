@@ -1,25 +1,27 @@
 import EstelaDesignSystem
 import EstelaPresentation
-import OSLog
 import SwiftUI
 
 @main
 struct EstelaApp: App {
-    private static let logger = Logger(subsystem: "com.estela.app", category: "launch")
+    private static let settingsWidth: CGFloat = 360
 
-    init() {
-        do {
-            try FontRegistry.registerBundledFonts()
-        } catch {
-            Self.logger.error("Bundled font registration failed: \(String(describing: error))")
-        }
-    }
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        Window("main.title", id: "main") {
-            MainWindowView()
+        Settings {
+            RecorderSettingsView(model: appDelegate.recorder)
+                .padding(Spacing.lg)
+                .frame(width: Self.settingsWidth)
                 .preferredColorScheme(.dark)
         }
-        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("menu.showRecorder") { appDelegate.coordinator.showRecorder() }
+                    .keyboardShortcut("n")
+                Button("menu.openRecording") { appDelegate.chooseRecording() }
+                    .keyboardShortcut("o")
+            }
+        }
     }
 }
