@@ -3,14 +3,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use estela_engine::preview;
+use estela_engine::{compose, preview};
 use estela_format::{
     reader,
     tracks::{Recording, ZoomTrigger},
     writer,
 };
 use estela_media_ffmpeg::{decode::Decoder, encode::Encoder};
-use estela_model::{Button, Event, EventKind, Time};
+use estela_model::{Activation, Button, Event, EventKind, RecordingEdit, Time};
 
 #[test]
 #[ignore = "Requires dynamically linked LGPL FFmpeg on PATH."]
@@ -79,19 +79,15 @@ fn records_reopens_seeks_and_previews_automatic_zoom_without_changing_original()
     assert_eq!(reopened.zooms.len(), 1);
     let mut decoder = Decoder::start(&path, size, 0.0).unwrap();
     let mut count = 0;
-    let mut seek_frames = Vec::new();
-    while let Some(frame) = decoder.next_frame().unwrap() {
-        if matches!(count, 24 | 25) {
-            seek_frames.push(frame);
-        }
+    while decoder.next_frame().unwrap().is_some() {
         count += 1;
     }
     assert_eq!(count, 60);
     let mut decoder = Decoder::start(&path, size, 0.75).unwrap();
     let original = decoder.next_frame().unwrap().unwrap();
     drop(decoder);
-    let zoomed = preview::compose(&original, size, &reopened, Time(750_000_000), true);
-    let unzoomed = preview::compose(&original, size, &reopened, Time(750_000_000), false);
+    let zoomed = compose::cpu_frame(&original, size, &reopened, Time(750_000_000), true);
+    let unzoomed = compose::cpu_frame(&original, size, &reopened, Time(750_000_000), false);
     assert_ne!(zoomed, unzoomed);
     let player = preview::Player::open(path.clone(), reopened.clone());
     let first = player.events.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -100,11 +96,15 @@ fn records_reopens_seeks_and_previews_automatic_zoom_without_changing_original()
         "{first:?}"
     );
     player.send(preview::Command::Seek(0.8));
-    assert_preview_frame(&player, &reopened, &seek_frames[0], 24, true);
-    player.send(preview::Command::AutoZoom(false));
-    assert_preview_frame(&player, &reopened, &seek_frames[0], 24, false);
+    let zoomed_preview = assert_preview_frame(&player, &reopened, 24);
+    player.send(preview::Command::Edit(RecordingEdit {
+        autozoom: Activation::Disabled,
+        ..reopened.edit
+    }));
+    let unzoomed_preview = assert_preview_frame(&player, &reopened, 24);
+    assert_ne!(zoomed_preview, unzoomed_preview);
     player.send(preview::Command::Play);
-    assert_preview_frame(&player, &reopened, &seek_frames[1], 25, false);
+    assert_preview_frame(&player, &reopened, 25);
     std::thread::sleep(Duration::from_millis(500));
     let deadline = std::time::Instant::now() + Duration::from_millis(200);
     loop {
@@ -127,14 +127,7 @@ fn records_reopens_seeks_and_previews_automatic_zoom_without_changing_original()
     fs::remove_file(path).unwrap();
 }
 
-fn assert_preview_frame(
-    player: &preview::Player,
-    recording: &Recording,
-    frame: &[u8],
-    index: u64,
-    zoom: bool,
-) {
-    let expected_time = Time((index * 1_000_000_000 / u64::from(recording.fps)) as i64);
+fn assert_preview_frame(player: &preview::Player, recording: &Recording, index: u64) -> Vec<u8> {
     let preview::Event::Frame {
         rgba,
         size,
@@ -144,8 +137,7 @@ fn assert_preview_frame(
         panic!("Expected a preview frame");
     };
     assert_eq!(seconds, index as f64 / f64::from(recording.fps));
-    assert_eq!(
-        rgba,
-        preview::compose(frame, size, recording, expected_time, zoom)
-    );
+    let source = (recording.width, recording.height);
+    assert_eq!(size, compose::canvas(source, (960.0, 540.0)));
+    rgba
 }

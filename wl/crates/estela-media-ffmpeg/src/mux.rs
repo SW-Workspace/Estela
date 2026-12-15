@@ -2,6 +2,8 @@ use std::path::Path;
 
 use crate::{runtime, Error, Result};
 
+const EXPORT_AUDIO_BITRATE: &str = "192k";
+
 /// Raw signed 16-bit PCM written beside a recording.
 #[derive(Debug, Clone, Copy)]
 pub struct PcmTrack<'a> {
@@ -56,6 +58,62 @@ pub fn tracks(
     if !result.status.success() {
         return Err(Error::Backend(format!(
             "FFmpeg could not combine the recording tracks: {}",
+            String::from_utf8_lossy(&result.stderr).trim()
+        )));
+    }
+    Ok(())
+}
+
+/// Seconds of a recording to keep in an export.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Span {
+    pub start: f64,
+    pub duration: f64,
+}
+
+/// Writes a shareable MP4 from rendered video and the recording's audio.
+pub fn export(
+    video: &Path,
+    recording: &Path,
+    audio_streams: &[usize],
+    span: Span,
+    output: &Path,
+) -> Result<()> {
+    let mut command = runtime::command();
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
+        .arg(video);
+    if !audio_streams.is_empty() {
+        command
+            .arg("-ss")
+            .arg(format!("{:.6}", span.start))
+            .arg("-t")
+            .arg(format!("{:.6}", span.duration))
+            .arg("-i")
+            .arg(recording);
+    }
+    command.args(["-map", "0:v:0"]);
+    if !audio_streams.is_empty() {
+        crate::audio_output::select_audio(&mut command, 1, audio_streams);
+        command.args(["-c:a", "aac", "-b:a", EXPORT_AUDIO_BITRATE]);
+    }
+    command
+        .args([
+            "-c:v",
+            "copy",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+        ])
+        .arg(output);
+    let result = command
+        .output()
+        .map_err(|error| runtime::launch_error(&command, error))?;
+    if !result.status.success() {
+        return Err(Error::Backend(format!(
+            "FFmpeg could not write the export: {}",
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }

@@ -13,6 +13,11 @@ pub fn open(path: &std::path::Path) -> crate::Result<Recording> {
     Ok(estela_format::reader::open(path)?)
 }
 
+/// Stores the editor changes in the recording without touching its media.
+pub fn save(path: &std::path::Path, recording: &Recording) -> crate::Result<()> {
+    Ok(estela_format::writer::save(path, recording)?)
+}
+
 pub fn exclude_window(id: u64) -> bool {
     crate::platform::exclude_window(id)
 }

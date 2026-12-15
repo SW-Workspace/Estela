@@ -6,6 +6,22 @@ use std::{
 
 use crate::{Error, Result};
 
+/// Video streams stored in a recording, in container order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoStream {
+    Screen,
+    Camera,
+}
+
+impl VideoStream {
+    fn map(self) -> &'static str {
+        match self {
+            Self::Screen => "0:v:0",
+            Self::Camera => "0:v:1",
+        }
+    }
+}
+
 pub struct Decoder {
     child: Child,
     output: ChildStdout,
@@ -14,17 +30,29 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn start(path: &Path, size: (u32, u32), seconds: f64) -> Result<Self> {
-        Self::start_with_filter(path, size, seconds, format!("scale={}:{}", size.0, size.1))
+        let filter = format!("scale={}:{}", size.0, size.1);
+        Self::start_with_filter(path, VideoStream::Screen, size, seconds, filter)
     }
 
     pub fn start_native(path: &Path, size: (u32, u32), seconds: f64) -> Result<Self> {
+        Self::start_stream(path, VideoStream::Screen, size, seconds)
+    }
+
+    /// Decodes one stream at its stored size, starting at `seconds`.
+    pub fn start_stream(
+        path: &Path,
+        stream: VideoStream,
+        size: (u32, u32),
+        seconds: f64,
+    ) -> Result<Self> {
         // Encoders may pad odd source dimensions on the right and bottom.
         let filter = format!("crop={}:{}:0:0:exact=1", size.0, size.1);
-        Self::start_with_filter(path, size, seconds, filter)
+        Self::start_with_filter(path, stream, size, seconds, filter)
     }
 
     fn start_with_filter(
         path: &Path,
+        stream: VideoStream,
         size: (u32, u32),
         seconds: f64,
         filter: String,
@@ -41,6 +69,7 @@ impl Decoder {
                 "-i",
             ])
             .arg(path)
+            .args(["-map", stream.map()])
             .args([
                 "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1",
             ])

@@ -277,6 +277,9 @@ fn camera_and_system_audio_become_separate_tracks() {
         .arg(&path)
         .output()
         .unwrap();
+    let exported = path.with_extension("mp4");
+    export_trimmed(&path, &recording, &exported);
+    std::fs::remove_file(exported).unwrap();
     std::fs::remove_file(path).unwrap();
     let streams = String::from_utf8(probe.stdout).unwrap();
     let expected_camera = format!("video,{},{}", CAMERA_SIZE.0, CAMERA_SIZE.1);
@@ -291,4 +294,38 @@ fn camera_and_system_audio_become_separate_tracks() {
     assert!(recording.camera.is_some());
     assert!(streams.contains(&expected_camera), "{streams}");
     assert_eq!(audio_streams, 1, "{streams}");
+}
+
+fn export_trimmed(path: &std::path::Path, recording: &Recording, output: &std::path::Path) {
+    use estela_model::{Time, TimeRange};
+
+    let mut edited = recording.clone();
+    edited.edit.trim = Some(TimeRange {
+        start: Time(200_000_000),
+        end: Time(700_000_000),
+    });
+    let export = crate::export::Export::start(path.to_owned(), edited, output.to_owned());
+    loop {
+        match export.events.recv_timeout(Duration::from_secs(60)).unwrap() {
+            crate::export::Event::Finished(_) => break,
+            crate::export::Event::Progress(_) => {}
+            event => panic!("{event:?}"),
+        }
+    }
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:stream=codec_type",
+        ])
+        .args(["-of", "csv=p=0"])
+        .arg(output)
+        .output()
+        .unwrap();
+    let report = String::from_utf8(probe.stdout).unwrap();
+    let duration: f64 = report.lines().last().unwrap().parse().unwrap();
+    assert!((duration - 0.5).abs() < 0.1, "{report}");
+    assert_eq!(report.lines().filter(|line| *line == "video").count(), 1);
+    assert_eq!(report.lines().filter(|line| *line == "audio").count(), 1);
 }

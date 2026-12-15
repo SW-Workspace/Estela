@@ -302,8 +302,13 @@ impl App {
             }
             Message::AutoZoom(enabled) => {
                 self.autozoom = enabled;
-                if let Some(player) = &self.player {
-                    player.send(preview::Command::AutoZoom(enabled));
+                if let (Some(player), Some(recording)) = (&self.player, self.recording.as_mut()) {
+                    recording.edit.autozoom = if enabled {
+                        api::Activation::Enabled
+                    } else {
+                        api::Activation::Disabled
+                    };
+                    player.send(preview::Command::Edit(recording.edit));
                 }
             }
             Message::Fullscreen => {

@@ -5,13 +5,13 @@ use estela_media_ffmpeg::encode::{self, Encoder};
 
 use crate::{Error, Result};
 
-pub(super) struct PreparedEncoder {
+pub(crate) struct PreparedEncoder {
     config: RecordingConfig,
     backends: Vec<RecordingBackend>,
 }
 
 impl PreparedEncoder {
-    pub(super) fn start(self, path: &Path) -> Result<Box<dyn RecordingEncoder>> {
+    pub(crate) fn start(self, path: &Path) -> Result<Box<dyn RecordingEncoder>> {
         let mut failures = Vec::new();
         for (index, backend) in self.backends.iter().enumerate() {
             if path.exists() {
@@ -39,7 +39,7 @@ impl PreparedEncoder {
     }
 }
 
-pub(super) fn prepare(config: RecordingConfig) -> Result<PreparedEncoder> {
+pub(crate) fn prepare(config: RecordingConfig) -> Result<PreparedEncoder> {
     prepare_with_backends(config, crate::platform::recording_backends())
 }
 

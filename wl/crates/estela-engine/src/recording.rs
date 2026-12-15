@@ -13,7 +13,7 @@ use crate::{Error, Result};
 
 mod audio;
 mod camera;
-mod encoder;
+pub(crate) mod encoder;
 mod tracks;
 
 pub use camera::CAMERA_SIZE;
@@ -26,7 +26,10 @@ pub use tracks::TakeOptions;
 use tracks::Tracks;
 
 pub fn cameras() -> Result<Vec<CameraDevice>> {
-    crate::platform::camera::devices().map_err(|error| Error::Recording(error.to_string()))
+    let mut devices =
+        crate::platform::camera::devices().map_err(|error| Error::Recording(error.to_string()))?;
+    devices.sort_by(|left, right| left.name.cmp(&right.name).then(left.id.cmp(&right.id)));
+    Ok(devices)
 }
 
 pub fn microphones() -> Result<Vec<MicrophoneDevice>> {
