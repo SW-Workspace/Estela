@@ -18,8 +18,6 @@ struct RecordingBar: View {
             IconView(.grip)
                 .foregroundStyle(Palette.textSecondary)
                 .padding(Spacing.sm)
-                .contentShape(Rectangle())
-                .gesture(WindowDragGesture())
                 .help(Text(Copy.move.key))
                 .accessibilityElement()
                 .accessibilityLabel(Text(Copy.move.key))
@@ -29,18 +27,16 @@ struct RecordingBar: View {
             } else {
                 readyControls
             }
-            IconButton(icon: .more, label: .more) { model.togglePanel(.menu) }
+            IconButton(icon: .more, label: .more) {
+                model.diagnosticMoreTaps += 1
+                model.togglePanel(.menu)
+            }
         }
         .padding(.horizontal, Spacing.gutter)
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
-        .background {
-            Capsule()
-                .fill(.clear)
-                .contentShape(Capsule())
-                .gesture(WindowDragGesture())
-        }
         .pillSurface()
+        .gesture(WindowDragGesture())
     }
 
     @ViewBuilder private var readyControls: some View {

@@ -17,6 +17,12 @@ public struct RecorderView: View {
             .font(.estela(size: FontSize.body))
             .foregroundStyle(Palette.textPrimary)
             .preferredColorScheme(.dark)
+            .overlay(alignment: .bottomLeading) {
+                Text(verbatim: "taps=\(model.diagnosticMoreTaps) panel=\(String(describing: model.panel))")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("diag.state")
+            }
     }
 
     @ViewBuilder private var content: some View {

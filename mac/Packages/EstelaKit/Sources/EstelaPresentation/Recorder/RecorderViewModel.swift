@@ -18,6 +18,7 @@ public final class RecorderViewModel {
     var countdownRemaining = countdownSeconds
     var countdownStartedAt: Date?
     private(set) var preferences: RecorderPreferences
+    var diagnosticMoreTaps = 0
     @ObservationIgnored public weak var navigation: (any RecorderNavigation)?
 
     @ObservationIgnored let dependencies: RecorderDependencies

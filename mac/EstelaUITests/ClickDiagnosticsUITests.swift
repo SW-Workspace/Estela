@@ -18,12 +18,14 @@ final class ClickDiagnosticsUITests: XCTestCase {
     @MainActor
     func test2MoreAsFirstClickOfALaterLaunch() {
         let app = launch()
-        app.buttons["recorder.more"].click()
+        let more = app.buttons["recorder.more"]
+        report("more-is-hittable", more.isHittable, app)
+        more.click()
         let opened = app.buttons["recorder.open"].waitForExistence(timeout: Self.timeout)
-        report("more-first-click", opened, app)
+        report("more-center-click", opened, app)
         guard !opened else { return }
-        app.buttons["recorder.more"].click()
-        report("more-second-click", app.buttons["recorder.open"].waitForExistence(timeout: Self.timeout), app)
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).click()
+        report("more-left-edge-click", app.buttons["recorder.open"].waitForExistence(timeout: Self.timeout), app)
     }
 
     @MainActor
@@ -79,7 +81,9 @@ final class ClickDiagnosticsUITests: XCTestCase {
 
     @MainActor
     private func report(_ name: String, _ passed: Bool, _ app: XCUIApplication) {
-        print("DIAG \(name): \(passed ? "PASS" : "FAIL") appState=\(app.state.rawValue)")
+        let state = app.staticTexts["diag.state"]
+        let detail = state.exists ? (state.value as? String ?? state.label) : "no-state"
+        print("DIAG \(name): \(passed ? "PASS" : "FAIL") appState=\(app.state.rawValue) \(detail)")
         XCTAssertTrue(passed, "DIAG \(name)")
         let attachment = XCTAttachment(string: app.debugDescription)
         attachment.name = "DIAG-\(name)"
