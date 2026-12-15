@@ -13,10 +13,11 @@ use windows::{
         Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
         Foundation::{CloseHandle, HANDLE, WAIT_FAILED},
         Media::Audio::{
-            eCapture, eConsole, IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator,
-            MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR,
-            AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-            AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            eCapture, eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice,
+            IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
+            AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
             DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVE_FORMAT_PCM,
         },
         System::{
@@ -31,7 +32,9 @@ use windows::{
     },
 };
 
-use estela_capture::microphone::{Device, Packet, SAMPLE_BYTES, SAMPLE_RATE};
+use estela_capture::microphone::{
+    Device, Packet, MICROPHONE_CHANNELS, SAMPLE_BYTES, SAMPLE_RATE, SYSTEM_CHANNELS,
+};
 
 use crate::{Error, Result};
 
@@ -112,18 +115,63 @@ pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicB
         // SAFETY: The enumerator belongs to the calling COM apartment.
         unsafe { enumerator.GetDefaultAudioEndpoint(eCapture, eConsole)? }
     };
+    capture_endpoint(&device, Endpoint::Microphone, packets, stop)
+}
+
+/// Captures what the default output device plays with WASAPI loopback.
+pub fn capture_system(packets: SyncSender<Packet>, stop: &AtomicBool) -> Result<()> {
+    let _apartment = Apartment::enter()?;
+    let enumerator = enumerator()?;
+    // SAFETY: The enumerator belongs to the calling COM apartment.
+    let device = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole)? };
+    capture_endpoint(&device, Endpoint::Loopback, packets, stop)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Endpoint {
+    Microphone,
+    Loopback,
+}
+
+impl Endpoint {
+    fn channels(self) -> u16 {
+        match self {
+            Self::Microphone => MICROPHONE_CHANNELS,
+            Self::Loopback => SYSTEM_CHANNELS,
+        }
+    }
+
+    fn flags(self) -> u32 {
+        let common = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+            | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
+            | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
+        match self {
+            Self::Microphone => common,
+            Self::Loopback => common | AUDCLNT_STREAMFLAGS_LOOPBACK,
+        }
+    }
+}
+
+fn capture_endpoint(
+    device: &IMMDevice,
+    endpoint: Endpoint,
+    packets: SyncSender<Packet>,
+    stop: &AtomicBool,
+) -> Result<()> {
     let ready = ReadyEvent::new()?;
-    let client = open(&device, &ready)?;
+    let client = open(device, &ready, endpoint)?;
     // SAFETY: The initialized client supports the capture service.
     let capture: IAudioCaptureClient = unsafe { client.GetService()? };
     let clock = Clock::new()?;
+    let frame_bytes = SAMPLE_BYTES * usize::from(endpoint.channels());
     // SAFETY: The capture stream is initialized and runs on this thread.
     unsafe { client.Start()? };
     while !stop.load(Ordering::Relaxed) {
+        // Loopback signals nothing while the output is silent, so waits time out.
         ready.wait()?;
         // SAFETY: This thread owns the capture interface and all its buffers.
         while unsafe { capture.GetNextPacketSize()? } != 0 {
-            let _ = packets.try_send(read_packet(&capture, &clock)?);
+            let _ = packets.try_send(read_packet(&capture, &clock, frame_bytes)?);
         }
     }
     // SAFETY: This thread started and owns the stream.
@@ -131,15 +179,17 @@ pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicB
     Ok(())
 }
 
-fn open(device: &IMMDevice, ready: &ReadyEvent) -> Result<IAudioClient> {
+fn open(device: &IMMDevice, ready: &ReadyEvent, endpoint: Endpoint) -> Result<IAudioClient> {
     // SAFETY: WASAPI activation runs in the endpoint's COM apartment.
     let client: IAudioClient = unsafe { device.Activate(CLSCTX_ALL, None)? };
+    let channels = endpoint.channels();
+    let block = SAMPLE_BYTES as u16 * channels;
     let format = WAVEFORMATEX {
         wFormatTag: WAVE_FORMAT_PCM as u16,
-        nChannels: 1,
+        nChannels: channels,
         nSamplesPerSec: SAMPLE_RATE,
-        nAvgBytesPerSec: SAMPLE_RATE * SAMPLE_BYTES as u32,
-        nBlockAlign: SAMPLE_BYTES as u16,
+        nAvgBytesPerSec: SAMPLE_RATE * u32::from(block),
+        nBlockAlign: block,
         wBitsPerSample: (SAMPLE_BYTES * 8) as u16,
         cbSize: 0,
     };
@@ -147,9 +197,7 @@ fn open(device: &IMMDevice, ready: &ReadyEvent) -> Result<IAudioClient> {
     unsafe {
         client.Initialize(
             AUDCLNT_SHAREMODE_SHARED,
-            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
-                | AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            endpoint.flags(),
             0,
             0,
             &format,
@@ -161,12 +209,12 @@ fn open(device: &IMMDevice, ready: &ReadyEvent) -> Result<IAudioClient> {
     Ok(client)
 }
 
-fn read_packet(capture: &IAudioCaptureClient, clock: &Clock) -> Result<Packet> {
+fn read_packet(capture: &IAudioCaptureClient, clock: &Clock, frame_bytes: usize) -> Result<Packet> {
     let mut data = ptr::null_mut();
     let (mut frames, mut flags, mut qpc) = (0, 0, 0);
     // SAFETY: The output pointers are valid and the packet is ready.
     unsafe { capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc))? };
-    let bytes = frames as usize * SAMPLE_BYTES;
+    let bytes = frames as usize * frame_bytes;
     let pcm = if data.is_null() || flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
         vec![0; bytes]
     } else {

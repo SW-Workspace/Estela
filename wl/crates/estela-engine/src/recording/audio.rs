@@ -1,17 +1,17 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver},
+        mpsc::{self, Receiver, SyncSender},
         Arc,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
-use estela_capture::microphone::{Input, Packet, SAMPLE_BYTES, SAMPLE_RATE};
+use estela_capture::microphone::{Packet, SAMPLE_BYTES, SAMPLE_RATE};
 
 use crate::{Error, Result};
 
@@ -19,54 +19,75 @@ const START_TIMEOUT: Duration = Duration::from_secs(4);
 const TAIL_TIMEOUT: Duration = Duration::from_millis(60);
 const PACKET_QUEUE_CAPACITY: usize = 128;
 
-pub(super) struct Microphone {
+pub(super) type CaptureFn =
+    Box<dyn FnOnce(SyncSender<Packet>, &AtomicBool) -> Result<()> + Send + 'static>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Startup {
+    /// Microphones deliver samples continuously once they are open.
+    WaitForSamples,
+    /// Output loopback can stay silent, so missing samples are not an error.
+    Immediate,
+}
+
+/// Writes timestamped PCM packets aligned to the recording clock.
+pub(super) struct AudioTrack {
     packets: Receiver<Packet>,
     worker: Worker,
     pcm: File,
-    workspace: Workspace,
+    path: PathBuf,
+    channels: u16,
     origin: Instant,
     base: u64,
     written: u64,
 }
 
-impl Microphone {
-    pub(super) fn open(input: Input, partial: &Path) -> Result<Option<Self>> {
-        let target = match input {
-            Input::Muted => return Ok(None),
-            Input::Default => None,
-            Input::Device(id) => Some(id),
-        };
-        let workspace = Workspace::create(partial)?;
-        let pcm = File::create_new(workspace.path.join("microphone.pcm"))?;
+impl AudioTrack {
+    pub(super) fn open(
+        capture: CaptureFn,
+        channels: u16,
+        path: &Path,
+        startup: Startup,
+    ) -> Result<Self> {
+        let pcm = File::create_new(path)?;
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
         let (send, packets) = mpsc::sync_channel(PACKET_QUEUE_CAPACITY);
-        let join = thread::spawn(move || {
-            crate::platform::microphone::capture(target.as_deref(), send, &worker_stop)
-                .map_err(|error| Error::Recording(error.to_string()))
-        });
+        let join = thread::spawn(move || capture(send, &worker_stop));
         let mut worker = Worker {
             stop,
             join: Some(join),
         };
-        match packets.recv_timeout(START_TIMEOUT) {
-            Ok(_) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(worker.failure()),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                return Err(Error::Recording(
-                    "Microphone did not deliver samples".into(),
-                ));
+        if startup == Startup::WaitForSamples {
+            match packets.recv_timeout(START_TIMEOUT) {
+                Ok(_) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(worker.failure()),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    return Err(Error::Recording(
+                        "Audio input did not deliver samples".into(),
+                    ));
+                }
             }
         }
-        Ok(Some(Self {
+        worker.check()?;
+        Ok(Self {
             packets,
             worker,
             pcm,
-            workspace,
+            path: path.to_owned(),
+            channels,
             origin: Instant::now(),
             base: 0,
             written: 0,
-        }))
+        })
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(super) fn channels(&self) -> u16 {
+        self.channels
     }
 
     pub(super) fn stop(&mut self) {
@@ -87,6 +108,7 @@ impl Microphone {
         self.worker.check()
     }
 
+    /// Pads or truncates the audio so it ends exactly with the video frames.
     pub(super) fn end_segment(&mut self, frames: u64, fps: u32) -> Result<()> {
         let end = frames * u64::from(SAMPLE_RATE / fps);
         let deadline = Instant::now() + TAIL_TIMEOUT;
@@ -101,9 +123,13 @@ impl Microphone {
         }
         self.worker.check()?;
         self.seek(end)?;
-        self.pcm.set_len(end * SAMPLE_BYTES as u64)?;
+        self.pcm.set_len(end * self.frame_bytes())?;
         self.written = end;
         Ok(())
+    }
+
+    fn frame_bytes(&self) -> u64 {
+        (SAMPLE_BYTES * usize::from(self.channels)) as u64
     }
 
     fn write(&mut self, packet: Packet, end: u64) -> Result<()> {
@@ -115,46 +141,27 @@ impl Microphone {
         } else {
             (self.base, offset(self.origin - packet.start))
         };
+        let frame_bytes = self.frame_bytes();
         let skip = before_origin + self.written.saturating_sub(start);
         let write_at = start.max(self.written);
-        let count = (packet.pcm.len() / SAMPLE_BYTES) as u64;
+        let count = packet.pcm.len() as u64 / frame_bytes;
         let remaining = count.saturating_sub(skip).min(end.saturating_sub(write_at));
         if remaining == 0 {
             return Ok(());
         }
         if write_at > self.written {
+            // Skipped regions read back as silence.
             self.seek(write_at)?;
         }
-        let first = skip as usize * SAMPLE_BYTES;
-        let last = first + remaining as usize * SAMPLE_BYTES;
+        let first = (skip * frame_bytes) as usize;
+        let last = first + (remaining * frame_bytes) as usize;
         self.pcm.write_all(&packet.pcm[first..last])?;
         self.written = write_at + remaining;
         Ok(())
     }
 
-    fn seek(&mut self, sample: u64) -> Result<()> {
-        self.pcm
-            .seek(SeekFrom::Start(sample * SAMPLE_BYTES as u64))?;
-        Ok(())
-    }
-
-    pub(super) fn mux(self, partial: &Path) -> Result<()> {
-        let Self {
-            pcm, mut workspace, ..
-        } = self;
-        drop(pcm);
-        let output = workspace.path.join("recording.mp4");
-        let raw = workspace.path.join("microphone.pcm");
-        let result = estela_media_ffmpeg::mux::microphone(partial, &raw, &output, SAMPLE_RATE)
-            .map_err(Error::from)
-            .and_then(|()| Ok(fs::rename(output, partial)?));
-        if let Err(error) = result {
-            workspace.keep = true;
-            return Err(Error::Recording(format!(
-                "{error}. Microphone audio retained at {}",
-                raw.display()
-            )));
-        }
+    fn seek(&mut self, frame: u64) -> Result<()> {
+        self.pcm.seek(SeekFrom::Start(frame * self.frame_bytes()))?;
         Ok(())
     }
 }
@@ -179,8 +186,8 @@ impl Worker {
     fn failure(&mut self) -> Error {
         match self.join.take().map(JoinHandle::join) {
             Some(Ok(Err(error))) => error,
-            Some(Err(_)) => Error::Recording("Microphone worker panicked".into()),
-            _ => Error::Recording("Microphone stopped delivering audio".into()),
+            Some(Err(_)) => Error::Recording("Audio worker panicked".into()),
+            _ => Error::Recording("Audio input stopped delivering samples".into()),
         }
     }
 
@@ -195,26 +202,5 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.stop();
-    }
-}
-
-struct Workspace {
-    path: PathBuf,
-    keep: bool,
-}
-
-impl Workspace {
-    fn create(partial: &Path) -> Result<Self> {
-        let path = partial.with_extension("audio");
-        fs::create_dir(&path)?;
-        Ok(Self { path, keep: false })
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        if !self.keep {
-            let _ = fs::remove_dir_all(&self.path);
-        }
     }
 }

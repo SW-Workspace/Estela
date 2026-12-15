@@ -1,5 +1,9 @@
 pub use estela_capture::session::{Frame, Shortcut, Source, SourceKind, SourceSelection};
-pub use estela_format::tracks::{Recording, ZoomTrigger};
+pub use estela_format::tracks::{AudioSource, CameraTrack, Recording, ZoomTrigger};
+pub use estela_model::{
+    Activation, Backdrop, CameraOverlay, CameraShape, Gradient, Point, RecordingEdit, Style, Time,
+    TimeRange, Visibility,
+};
 
 pub fn sources() -> crate::Result<Vec<Source>> {
     Ok(crate::platform::sources()?)

@@ -16,7 +16,7 @@ pub const HEIGHT: f32 = 56.0;
 pub const HINT_WIDTH: u32 = 220;
 pub const HINT_HEIGHT: u32 = 30;
 const HINT_TEXT_SIZE: f32 = 12.0;
-const SOURCE_NAME_LIMIT: usize = 17;
+const SOURCE_NAME_LIMIT: usize = 14;
 
 pub(crate) fn view(app: &App) -> Element<'_, Message> {
     let controls = if matches!(app.state, State::Recording | State::Paused) {
@@ -71,7 +71,7 @@ fn ready(app: &App) -> Element<'_, Message> {
     )
     .on_press(Message::TogglePopover(Popover::Source))
     .padding([9, 12])
-    .width(168)
+    .width(148)
     .style(theme::chip);
     let record = button(
         row![
@@ -88,6 +88,8 @@ fn ready(app: &App) -> Element<'_, Message> {
         grip(),
         source,
         microphone(app),
+        camera(app),
+        system_audio(app),
         space::horizontal(),
         record,
         bar_control(Icon::More, "more", Message::TogglePopover(Popover::Menu)),
@@ -147,6 +149,8 @@ fn active(app: &App) -> Element<'_, Message> {
         grip(),
         timer,
         microphone(app),
+        camera(app),
+        system_audio(app),
         space::horizontal(),
         pause,
         stop,
@@ -208,6 +212,32 @@ fn microphone(app: &App) -> Element<'_, Message> {
         .padding([9, 9])
         .style(theme::muted)
         .into()
+}
+
+fn camera(app: &App) -> Element<'_, Message> {
+    let (kind, color, key) = if app.preferences.camera_id.is_some() {
+        (Icon::Camera, tokens::SECONDARY, "camera-on")
+    } else {
+        (Icon::CameraOff, tokens::WARNING, "camera-off")
+    };
+    let button = button(icon::view(kind, color, 16.0))
+        .padding(9)
+        .on_press(Message::TogglePopover(Popover::Camera))
+        .style(theme::muted);
+    hinted(button, key)
+}
+
+fn system_audio(app: &App) -> Element<'_, Message> {
+    let (kind, color, key) = if app.preferences.system_audio {
+        (Icon::Volume, tokens::SECONDARY, "system-audio-on")
+    } else {
+        (Icon::VolumeOff, tokens::WARNING, "system-audio-off")
+    };
+    let button = button(icon::view(kind, color, 16.0))
+        .padding(9)
+        .on_press_maybe((app.state == State::Ready).then_some(Message::ToggleSystemAudio))
+        .style(theme::muted);
+    hinted(button, key)
 }
 
 pub(crate) fn control<'a>(

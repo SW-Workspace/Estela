@@ -11,7 +11,9 @@ use std::{
 
 use pipewire::{self as pw, loop_::Timeout, properties::properties, spa};
 
-use estela_capture::microphone::{Device, Packet, SAMPLE_BYTES, SAMPLE_RATE};
+use estela_capture::microphone::{
+    Device, Packet, MICROPHONE_CHANNELS, SAMPLE_BYTES, SAMPLE_RATE, SYSTEM_CHANNELS,
+};
 
 use crate::{Error, Result};
 
@@ -64,7 +66,6 @@ pub fn devices() -> Result<Vec<Device>> {
 }
 
 pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicBool) -> Result<()> {
-    let (main_loop, core) = connect()?;
     let mut props = properties! {
         "media.type" => "Audio",
         "media.category" => "Capture",
@@ -75,14 +76,42 @@ pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicB
         props.insert("node.dont-fallback", "true");
         props.insert("node.dont-reconnect", "true");
     }
-    let stream =
-        pw::stream::StreamBox::new(&core, "Estela microphone", props).map_err(audio_error)?;
+    capture_stream(
+        "Estela microphone",
+        props,
+        MICROPHONE_CHANNELS,
+        packets,
+        stop,
+    )
+}
+
+/// Captures what the default output device plays through its monitor.
+pub fn capture_system(packets: SyncSender<Packet>, stop: &AtomicBool) -> Result<()> {
+    let props = properties! {
+        "media.type" => "Audio",
+        "media.category" => "Capture",
+        "media.role" => "Production",
+        "stream.capture.sink" => "true",
+    };
+    capture_stream("Estela system audio", props, SYSTEM_CHANNELS, packets, stop)
+}
+
+fn capture_stream(
+    name: &str,
+    props: pw::properties::PropertiesBox,
+    channels: u16,
+    packets: SyncSender<Packet>,
+    stop: &AtomicBool,
+) -> Result<()> {
+    let (main_loop, core) = connect()?;
+    let frame_bytes = SAMPLE_BYTES * usize::from(channels);
+    let stream = pw::stream::StreamBox::new(&core, name, props).map_err(audio_error)?;
     let _listener = stream
         .add_local_listener_with_user_data(CaptureClock::default())
         .process(move |stream, clock| {
             while let Some(mut buffer) = stream.dequeue_buffer() {
-                if let Some(pcm) = pcm_data(&mut buffer) {
-                    let start = clock.packet_start(stream, pcm.len() / SAMPLE_BYTES);
+                if let Some(pcm) = pcm_data(&mut buffer, frame_bytes) {
+                    let start = clock.packet_start(stream, pcm.len() / frame_bytes);
                     let _ = packets.try_send(Packet {
                         start,
                         pcm: pcm.to_vec(),
@@ -92,7 +121,7 @@ pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicB
         })
         .register()
         .map_err(audio_error)?;
-    let format = pcm_format()?;
+    let format = pcm_format(channels)?;
     let pod = spa::pod::Pod::from_bytes(&format)
         .ok_or_else(|| Error::Audio("Invalid PipeWire audio format".into()))?;
     stream
@@ -106,12 +135,12 @@ pub fn capture(target: Option<&str>, packets: SyncSender<Packet>, stop: &AtomicB
     run(&main_loop, &stream, stop)
 }
 
-fn pcm_data<'a>(buffer: &'a mut pw::buffer::Buffer<'_>) -> Option<&'a [u8]> {
+fn pcm_data<'a>(buffer: &'a mut pw::buffer::Buffer<'_>, frame_bytes: usize) -> Option<&'a [u8]> {
     let data = buffer.datas_mut().first_mut()?;
     let offset = data.chunk().offset() as usize;
     let size = data.chunk().size() as usize;
     if size == 0
-        || !size.is_multiple_of(SAMPLE_BYTES)
+        || !size.is_multiple_of(frame_bytes)
         || data
             .chunk()
             .flags()
@@ -190,11 +219,11 @@ fn run(
     Ok(())
 }
 
-fn pcm_format() -> Result<Vec<u8>> {
+fn pcm_format(channels: u16) -> Result<Vec<u8>> {
     let mut format = spa::param::audio::AudioInfoRaw::new();
     format.set_format(spa::param::audio::AudioFormat::S16LE);
     format.set_rate(SAMPLE_RATE);
-    format.set_channels(1);
+    format.set_channels(u32::from(channels));
     let object = spa::pod::Object {
         type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
         id: spa::param::ParamType::EnumFormat.as_raw(),

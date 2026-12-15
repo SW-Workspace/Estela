@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use estela_engine::{
     api::{Recording, Source, SourceKind},
-    recording::{MicrophoneDevice, MicrophoneInput},
+    recording::{CameraDevice, MicrophoneDevice, MicrophoneInput},
 };
 
 #[derive(Debug, Clone)]
@@ -18,6 +18,10 @@ pub enum Message {
     Refresh,
     Microphones(Result<Vec<MicrophoneDevice>, String>),
     Microphone(MicrophoneInput),
+    Cameras(Result<Vec<CameraDevice>, String>),
+    /// Selects a webcam ID, or turns the camera off.
+    Camera(Option<String>),
+    ToggleSystemAudio,
     TogglePopover(crate::app::Popover),
     DismissPopover,
     Hint(Option<&'static str>),
@@ -38,7 +42,7 @@ pub enum Message {
     New,
     Open,
     Picked(Option<PathBuf>),
-    Loaded(PathBuf, std::result::Result<Recording, String>),
+    Loaded(PathBuf, std::result::Result<Box<Recording>, String>),
     Play,
     Seek(f64),
     SeekCommit,

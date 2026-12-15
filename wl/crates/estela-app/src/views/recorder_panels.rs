@@ -20,6 +20,7 @@ pub(crate) fn view(app: &App, popover: Popover) -> Element<'_, Message> {
     let content = match popover {
         Popover::Source => sources(app),
         Popover::Microphone => microphone(app),
+        Popover::Camera => camera(app),
         Popover::Menu => menu(app),
         Popover::Settings => settings(app),
         Popover::Shortcuts => shortcuts(app),
@@ -225,6 +226,56 @@ fn microphone(app: &App) -> Element<'_, Message> {
         content = content.push(text(label.to_owned()).size(14));
     }
     content.into()
+}
+
+#[derive(Clone, PartialEq)]
+struct CameraChoice {
+    label: String,
+    id: Option<String>,
+}
+
+impl std::fmt::Display for CameraChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.label)
+    }
+}
+
+fn camera(app: &App) -> Element<'_, Message> {
+    let mut choices = vec![CameraChoice {
+        label: app.strings.get("no-camera").into(),
+        id: None,
+    }];
+    choices.extend(app.cameras.iter().map(|device| CameraChoice {
+        label: device.name.clone(),
+        id: Some(device.id.clone()),
+    }));
+    let selected = choices
+        .iter()
+        .find(|choice| choice.id == app.preferences.camera_id)
+        .cloned();
+    let mut content = column![heading(app, "camera")].spacing(12);
+    if app.state != State::Ready {
+        let label = selected.map_or_else(
+            || app.strings.get("camera").to_owned(),
+            |choice| choice.label,
+        );
+        return content.push(text(label).size(14)).into();
+    }
+    content = content.push(
+        pick_list(choices, selected, |choice| Message::Camera(choice.id))
+            .placeholder(app.strings.get("camera-unavailable"))
+            .width(Length::Fill),
+    );
+    if app.camera_error {
+        content = content.push(text(app.strings.get("cameras-list-failed")).size(13));
+    }
+    content
+        .push(
+            text(app.strings.get("camera-editor-note"))
+                .size(12)
+                .color(tokens::SECONDARY),
+        )
+        .into()
 }
 
 fn menu(app: &App) -> Element<'_, Message> {

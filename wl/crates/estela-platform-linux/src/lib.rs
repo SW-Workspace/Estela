@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 pub mod adapter;
+pub mod camera;
 pub mod caps;
 pub mod capture;
 pub mod clock;

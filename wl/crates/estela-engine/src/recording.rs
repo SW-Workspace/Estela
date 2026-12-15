@@ -11,10 +11,23 @@ use estela_media::recording::{RecordingConfig, RecordingEncoder, RecordingFrame}
 
 use crate::{Error, Result};
 
+mod audio;
+mod camera;
 mod encoder;
-mod microphone;
+mod tracks;
 
-pub use estela_capture::microphone::{Device as MicrophoneDevice, Input as MicrophoneInput};
+pub use camera::CAMERA_SIZE;
+pub use estela_capture::{
+    camera::Device as CameraDevice,
+    microphone::{Device as MicrophoneDevice, Input as MicrophoneInput},
+};
+pub use tracks::TakeOptions;
+
+use tracks::Tracks;
+
+pub fn cameras() -> Result<Vec<CameraDevice>> {
+    crate::platform::camera::devices().map_err(|error| Error::Recording(error.to_string()))
+}
 
 pub fn microphones() -> Result<Vec<MicrophoneDevice>> {
     let mut devices = crate::platform::microphone::devices()
@@ -29,7 +42,7 @@ const SOURCE_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone)]
 pub enum Command {
     Start,
-    StartWithMicrophone(MicrophoneInput),
+    StartWith(TakeOptions),
     Pause,
     Resume,
     Stop,
@@ -47,7 +60,7 @@ pub enum Event {
     },
     Finished {
         path: PathBuf,
-        recording: Recording,
+        recording: Box<Recording>,
     },
     Discarded,
     Paused,
@@ -143,14 +156,14 @@ fn record_session(
             zoom_trigger: trigger,
         })
         .map_err(|error| Error::Recording(error.to_string()))?;
-    let input = loop {
+    let options = loop {
         match pending
             .take()
             .map(Ok)
             .unwrap_or_else(|| commands.recv_timeout(FRAME_TIMEOUT))
         {
-            Ok(Command::Start) => break MicrophoneInput::Muted,
-            Ok(Command::StartWithMicrophone(input)) => break input,
+            Ok(Command::Start) => break TakeOptions::default(),
+            Ok(Command::StartWith(options)) => break options,
             Ok(Command::Stop | Command::Discard) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = sender.send(Event::Discarded);
                 return Ok(());
@@ -172,21 +185,19 @@ fn record_session(
             .ok_or_else(|| Error::Recording("Missing destination directory".into()))?,
     )?;
     let partial = path.with_extension("partial.estela");
-    let mut microphone = microphone::Microphone::open(input, &partial)?;
+    let mut tracks = Tracks::open(options, &partial, fps)?;
     let mut encoder = prepared_encoder.start(&partial)?;
     let mut timeline = Timeline::new(first, fps, embedded, trigger);
     let result = capture_loop(
         session.as_mut(),
         encoder.as_mut(),
         &mut timeline,
-        microphone.as_mut(),
+        &mut tracks,
         &commands,
         sender,
     );
     drop(session);
-    if let Some(microphone) = microphone.as_mut() {
-        microphone.stop();
-    }
+    tracks.stop();
     let _ = sender.send(Event::Finalizing);
     let finished = encoder.finish();
     let discard = result?;
@@ -205,10 +216,7 @@ fn record_session(
             .and_then(|stem| stem.to_str())
             .unwrap_or("Recording"),
     );
-    if let Some(microphone) = microphone {
-        microphone.mux(&partial)?;
-        recording.audio.push(estela_format::tracks::AudioSource::Microphone);
-    }
+    tracks.finish(&partial, &mut recording)?;
     recording.zooms = match trigger {
         ZoomTrigger::Clicks => {
             estela_motion::autozoom::generate(&recording.events, size, recording.duration)
@@ -227,7 +235,10 @@ fn record_session(
         ));
     }
     std::fs::rename(&partial, &path)?;
-    let _ = sender.send(Event::Finished { path, recording });
+    let _ = sender.send(Event::Finished {
+        path,
+        recording: Box::new(recording),
+    });
     Ok(())
 }
 
@@ -253,44 +264,36 @@ fn capture_loop(
     session: &mut dyn Session,
     encoder: &mut dyn RecordingEncoder,
     timeline: &mut Timeline,
-    mut microphone: Option<&mut microphone::Microphone>,
+    tracks: &mut Tracks,
     commands: &Receiver<Command>,
     sender: &Sender<Event>,
 ) -> Result<bool> {
     let mut next_frame = Instant::now();
-    if let Some(microphone) = microphone.as_deref_mut() {
-        microphone.resume(next_frame);
-    }
+    tracks.resume(next_frame);
     let interval = Duration::from_secs_f64(1.0 / f64::from(timeline.fps));
     let mut paused = false;
     loop {
         match commands.try_recv() {
             Ok(Command::Stop) | Err(mpsc::TryRecvError::Disconnected) => {
-                if let (false, Some(microphone)) = (paused, microphone.as_deref_mut()) {
-                    microphone.end_segment(timeline.frames, timeline.fps)?;
+                if !paused {
+                    tracks.end_segment(timeline.frames, timeline.fps)?;
                 }
                 return Ok(false);
             }
             Ok(Command::Discard) => return Ok(true),
             Ok(Command::Pause) if !paused => {
-                if let Some(microphone) = microphone.as_deref_mut() {
-                    microphone.end_segment(timeline.frames, timeline.fps)?;
-                }
+                tracks.end_segment(timeline.frames, timeline.fps)?;
                 paused = true;
                 let _ = sender.send(Event::Paused);
             }
             Ok(Command::Resume) if paused => {
                 paused = false;
                 next_frame = Instant::now();
-                if let Some(microphone) = microphone.as_deref_mut() {
-                    microphone.resume(next_frame);
-                }
+                tracks.resume(next_frame);
             }
             _ => {}
         }
-        if let Some(microphone) = microphone.as_deref_mut() {
-            microphone.drain(paused)?;
-        }
+        tracks.drain(paused)?;
         if let Some(frame) = session.next_frame(FRAME_TIMEOUT)? {
             if (frame.width, frame.height) != (timeline.frame.width, timeline.frame.height) {
                 return Err(Error::Recording(
@@ -315,12 +318,14 @@ fn capture_loop(
             if frame == due {
                 timeline.pointer(pointer);
             }
+            let pts = recorded_time(timeline.frames, timeline.fps);
             encoder
                 .write(RecordingFrame {
                     rgba: &timeline.frame.rgba,
-                    pts: recorded_time(timeline.frames, timeline.fps),
+                    pts,
                 })
                 .map_err(|error| Error::Recording(error.to_string()))?;
+            tracks.write_frame(pts)?;
             timeline.frames += 1;
             next_frame += interval;
             if timeline.frames.is_multiple_of(u64::from(timeline.fps) / 4) {

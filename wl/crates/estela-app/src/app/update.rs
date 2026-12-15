@@ -51,6 +51,15 @@ impl App {
                     Some(popover)
                 };
                 let configure = self.configure_input();
+                if self.popover == Some(Popover::Camera) && self.state == State::Ready {
+                    return Task::batch([
+                        configure,
+                        Task::perform(
+                            async { recording::cameras().map_err(|error| error.to_string()) },
+                            Message::Cameras,
+                        ),
+                    ]);
+                }
                 if self.popover == Some(Popover::Microphone) && self.state == State::Ready {
                     return Task::batch([
                         configure,
@@ -73,6 +82,18 @@ impl App {
                     MicrophoneInput::Device(id) => Some(id),
                     _ => None,
                 };
+                self.save_preferences();
+            }
+            Message::Cameras(result) => {
+                self.camera_error = result.is_err();
+                self.cameras = result.unwrap_or_default();
+            }
+            Message::Camera(camera) if self.state == State::Ready => {
+                self.preferences.camera_id = camera;
+                self.save_preferences();
+            }
+            Message::ToggleSystemAudio if self.state == State::Ready => {
+                self.preferences.system_audio = !self.preferences.system_audio;
                 self.save_preferences();
             }
             Message::Hint(hint) => {
@@ -133,7 +154,7 @@ impl App {
                     self.send(if self.resuming {
                         recording::Command::Resume
                     } else {
-                        recording::Command::StartWithMicrophone(self.preferences.microphone())
+                        recording::Command::StartWith(self.preferences.take_options())
                     });
                     self.resuming = false;
                     self.state = State::Recording;
@@ -216,9 +237,9 @@ impl App {
                 Ok(recording) => {
                     self.fullscreen = false;
                     self.seek_target = None;
-                    self.player = Some(Player::open(path.clone(), recording.clone()));
+                    self.player = Some(Player::open(path.clone(), (*recording).clone()));
                     self.path = Some(path);
-                    self.recording = Some(recording);
+                    self.recording = Some(*recording);
                     self.image = None;
                     self.position = 0.0;
                     self.playing = false;

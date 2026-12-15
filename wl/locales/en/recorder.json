@@ -67,5 +67,14 @@
   "shortcuts-ready": "Global shortcuts are ready. Screen controls hide during recording.",
   "default-microphone": "System default",
   "microphone-unavailable": "Selected microphone unavailable",
-  "microphones-list-failed": "Could not list microphones."
+  "microphones-list-failed": "Could not list microphones.",
+  "camera": "Camera",
+  "no-camera": "No camera",
+  "camera-on": "Camera on",
+  "camera-off": "Camera off",
+  "camera-unavailable": "Selected camera unavailable",
+  "cameras-list-failed": "Could not list cameras.",
+  "camera-editor-note": "The camera is recorded separately and only appears in the editor and exports.",
+  "system-audio-on": "System audio on",
+  "system-audio-off": "System audio off"
 }

@@ -6,7 +6,7 @@ use estela_media::recording::{
 
 mod native;
 mod probe;
-mod runtime;
+pub(crate) mod runtime;
 mod sample;
 mod types;
 mod writer;

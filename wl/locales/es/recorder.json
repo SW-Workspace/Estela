@@ -67,5 +67,14 @@
   "shortcuts-ready": "Los atajos globales están listos. Los controles se ocultan al grabar la pantalla.",
   "default-microphone": "Predeterminado del sistema",
   "microphone-unavailable": "El micrófono seleccionado no está disponible",
-  "microphones-list-failed": "No se pudieron listar los micrófonos."
+  "microphones-list-failed": "No se pudieron listar los micrófonos.",
+  "camera": "Cámara",
+  "no-camera": "Sin cámara",
+  "camera-on": "Cámara activada",
+  "camera-off": "Cámara desactivada",
+  "camera-unavailable": "La cámara seleccionada no está disponible",
+  "cameras-list-failed": "No se pudieron listar las cámaras.",
+  "camera-editor-note": "La cámara se graba por separado y solo aparece en el editor y al exportar.",
+  "system-audio-on": "Sonido del equipo activado",
+  "system-audio-off": "Sonido del equipo desactivado"
 }

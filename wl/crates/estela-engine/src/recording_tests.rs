@@ -190,7 +190,10 @@ fn selected_microphone_stays_aligned_across_a_pause() {
 
     wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
     commands
-        .send(Command::StartWithMicrophone(MicrophoneInput::Device(input)))
+        .send(Command::StartWith(TakeOptions {
+            microphone: MicrophoneInput::Device(input),
+            ..TakeOptions::default()
+        }))
         .unwrap();
     wait_for(
         &events,
@@ -226,4 +229,66 @@ fn selected_microphone_stays_aligned_across_a_pause() {
         let window = &samples[center..center + 2_400];
         assert!(window.iter().any(|sample| sample.unsigned_abs() > 100));
     }
+}
+
+#[test]
+#[ignore = "Requires FFmpeg, a webcam and a running system audio service."]
+fn camera_and_system_audio_become_separate_tracks() {
+    let camera = cameras().unwrap().into_iter().next().unwrap();
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("estela-tracks-{unique}.estela"));
+    let output = path.clone();
+    let (commands, receiver) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        if let Err(error) = record_session(Box::new(TestSource), output, 30, receiver, &sender) {
+            sender.send(Event::Failed(error.to_string())).unwrap();
+        }
+    });
+
+    wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
+    commands
+        .send(Command::StartWith(TakeOptions {
+            microphone: MicrophoneInput::Muted,
+            system_audio: estela_model::Activation::Enabled,
+            camera: Some(camera.id),
+        }))
+        .unwrap();
+    wait_for(
+        &events,
+        |event| matches!(event, Event::Progress { seconds } if *seconds >= 1.0),
+    );
+    commands.send(Command::Stop).unwrap();
+    wait_for(&events, |event| matches!(event, Event::Finished { .. }));
+    worker.join().unwrap();
+
+    let recording = estela_format::reader::open(&path).unwrap();
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,width,height",
+        ])
+        .args(["-of", "csv=p=0"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    let streams = String::from_utf8(probe.stdout).unwrap();
+    let expected_camera = format!("video,{},{}", CAMERA_SIZE.0, CAMERA_SIZE.1);
+    let audio_streams = streams
+        .lines()
+        .filter(|line| line.starts_with("audio"))
+        .count();
+    assert_eq!(
+        recording.audio,
+        [estela_format::tracks::AudioSource::System]
+    );
+    assert!(recording.camera.is_some());
+    assert!(streams.contains(&expected_camera), "{streams}");
+    assert_eq!(audio_streams, 1, "{streams}");
 }
