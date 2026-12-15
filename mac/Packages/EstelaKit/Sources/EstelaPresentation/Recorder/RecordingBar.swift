@@ -18,7 +18,12 @@ struct RecordingBar: View {
             IconView(.grip)
                 .foregroundStyle(Palette.textSecondary)
                 .padding(Spacing.sm)
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
                 .help(Text(Copy.move.key))
+                .accessibilityElement()
+                .accessibilityLabel(Text(Copy.move.key))
+                .accessibilityIdentifier(Copy.move.rawValue)
             if model.phase.isCapturing {
                 activeControls
             } else {
@@ -29,8 +34,13 @@ struct RecordingBar: View {
         .padding(.horizontal, Spacing.gutter)
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
+        .background {
+            Capsule()
+                .fill(.clear)
+                .contentShape(Capsule())
+                .gesture(WindowDragGesture())
+        }
         .pillSurface()
-        .gesture(WindowDragGesture())
     }
 
     @ViewBuilder private var readyControls: some View {

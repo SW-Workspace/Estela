@@ -47,6 +47,28 @@ final class ClickDiagnosticsUITests: XCTestCase {
     }
 
     @MainActor
+    func test5DraggingTheGripMovesTheBar() {
+        let app = launch()
+        let panel = app.descendants(matching: .any).matching(identifier: "recorder.window").firstMatch
+        let before = panel.frame
+        let grip = app.descendants(matching: .any).matching(identifier: "recorder.move").firstMatch
+        let start = grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -80, dy: 60)))
+        report("grip-drag-moves-panel", panel.frame.origin != before.origin, app)
+    }
+
+    @MainActor
+    func test6DraggingTheBarBackgroundMovesTheBar() {
+        let app = launch()
+        let panel = app.descendants(matching: .any).matching(identifier: "recorder.window").firstMatch
+        let before = panel.frame
+        let record = app.buttons["recorder.record"]
+        let gap = record.coordinate(withNormalizedOffset: CGVector(dx: -0.4, dy: 0.5))
+        gap.press(forDuration: 0.3, thenDragTo: gap.withOffset(CGVector(dx: 80, dy: -40)))
+        report("background-drag-moves-panel", panel.frame.origin != before.origin, app)
+    }
+
+    @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en", "-ApplePersistenceIgnoreState", "YES"]
