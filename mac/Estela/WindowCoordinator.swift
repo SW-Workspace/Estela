@@ -16,7 +16,7 @@ final class WindowCoordinator: NSObject, RecorderNavigation {
         self.recorder = recorder
         recorderPanel = RecorderPanel(contentSize: RecorderView.windowSize)
         super.init()
-        recorderPanel.contentView = NSHostingView(rootView: RecorderView(model: recorder))
+        recorderPanel.contentView = FirstClickHostingView(rootView: RecorderView(model: recorder))
         recorderPanel.onCancel = { Task { await recorder.cancel() } }
         if !recorderPanel.setFrameUsingName(Self.recorderFrameName) {
             recorderPanel.center()
