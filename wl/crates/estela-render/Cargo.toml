@@ -10,3 +10,5 @@ estela-model.workspace = true
 estela-motion.workspace = true
 estela-media.workspace = true
 thiserror.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
