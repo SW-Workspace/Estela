@@ -9,4 +9,5 @@ Pending native integrations require dynamically linked LGPL FFmpeg, PostgreSQL
 and xdg portals development support. Windows needs the Windows SDK and MSVC.
 
 Packaging directories contain templates, not distributable installers.
-See [recording setup and implementation status](RECORDING.md).
+See [recording setup and implementation status](RECORDING.md) and
+[camera, system audio, editor and export](EDITING.md).

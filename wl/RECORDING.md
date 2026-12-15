@@ -1,8 +1,9 @@
 # Recording and preview milestone
 
 This milestone records a screen or window, saves one local `.estela` file and
-plays it inside Estela with automatic zoom. Manual editing, export, microphone
-capture and the database library are outside this milestone.
+plays it inside Estela with automatic zoom. The webcam, system sound, editor
+and MP4 export are described in [EDITING.md](EDITING.md). The database library
+is outside this milestone.
 The original media remains unchanged when automatic zoom is toggled in preview.
 
 ## Run
@@ -174,10 +175,10 @@ Linux enumerates PipeWire audio sources and captures from the selected node
 through the PipeWire session. Packet timing uses the graph clock and latency.
 
 Both backends feed 48 kHz mono PCM into the same recording clock as the video.
-Pauses remove the corresponding interval from both tracks. On a clean stop,
+Pauses remove the corresponding interval from every track. On a clean stop,
 FFmpeg encodes the microphone as AAC and adds it to the fragmented MP4 inside
-the `.estela` file while copying the existing video stream. The recorder's
-built-in preview currently plays video only.
+the `.estela` file while copying the existing video stream. System sound and
+the webcam follow the same path; see [EDITING.md](EDITING.md).
 
 ## Persistence and failures
 
@@ -210,7 +211,9 @@ cargo xtask check-sqlx
 With FFmpeg installed, run the explicit media integration checks:
 
 ```sh
-cargo test -p estela-engine --lib -- --ignored --skip selected_microphone_stays_aligned_across_a_pause
+cargo test -p estela-engine --lib -- --ignored \
+    --skip selected_microphone_stays_aligned_across_a_pause \
+    --skip camera_and_system_audio_become_separate_tracks
 cargo test -p estela-engine --test recording_roundtrip -- --ignored
 ```
 

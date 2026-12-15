@@ -28,7 +28,7 @@ pub fn has_audio(path: &Path) -> Result<bool> {
         .any(|line| line.starts_with("#media_type ") && line.ends_with(": audio")))
 }
 
-/// Selects the audio streams of input `input`, mixing them when there are several.
+/// Maps the chosen audio streams of an input, mixing them when needed.
 pub(crate) fn select_audio(command: &mut Command, input: usize, streams: &[usize]) {
     if let [stream] = streams {
         command.arg("-map").arg(format!("{input}:a:{stream}"));

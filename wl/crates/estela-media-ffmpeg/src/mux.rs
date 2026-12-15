@@ -11,7 +11,7 @@ pub struct PcmTrack<'a> {
     pub channels: u16,
 }
 
-/// Combines the screen, optional camera video and PCM audio in one fragmented MP4.
+/// Joins the screen, optional webcam and PCM audio in one fragmented MP4.
 pub fn tracks(
     video: &Path,
     camera: Option<&Path>,
