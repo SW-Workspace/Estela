@@ -1,6 +1,6 @@
 use iced::{
     mouse,
-    widget::{column, container, image, mouse_area, responsive, row, text},
+    widget::{column, container, image, mouse_area, responsive, row, stack, text},
     Alignment, Element, Length, Size,
 };
 
@@ -14,7 +14,7 @@ use crate::{
         editor, export,
         recorder::{clock, error_view},
     },
-    widgets::{icon::Icon, timeline},
+    widgets::{camera_frame, icon::Icon, timeline},
     windows::recording_bar::control,
 };
 
@@ -25,6 +25,8 @@ const STAGE_PADDING: u16 = 16;
 const STAGE_RADIUS: f32 = 12.0;
 const TITLE_SIZE: f32 = 16.0;
 const CLOCK_SIZE: f32 = 14.0;
+/// Touchpads report pixels; this many count as one wheel notch.
+const PIXELS_PER_NOTCH: f32 = 40.0;
 
 pub(crate) fn view(app: &App) -> Element<'_, Message> {
     let player = column![stage(app), transport(app),]
@@ -148,7 +150,8 @@ fn canvas<'a>(app: &'a App, handle: &image::Handle, bounds: Size) -> Element<'a,
         .border_radius(STAGE_RADIUS)
         .width(size.width)
         .height(size.height);
-    let area = mouse_area(frame)
+    let layers = stack![frame, camera_frame::view(app, size)];
+    let area = mouse_area(layers)
         .on_move(move |point| {
             Message::Edit(Edit::Pointer(iced::Point::new(
                 point.x / size.width,
@@ -157,7 +160,15 @@ fn canvas<'a>(app: &'a App, handle: &image::Handle, bounds: Size) -> Element<'a,
         })
         .on_press(Message::Edit(Edit::Press))
         .on_release(Message::Edit(Edit::Release))
-        .on_exit(Message::Edit(Edit::Release))
+        .on_exit(Message::Edit(Edit::Leave))
+        .on_scroll(|delta| Message::Edit(Edit::Scroll(notches(delta))))
         .interaction(interaction);
     container(area).center(Length::Fill).into()
+}
+
+fn notches(delta: mouse::ScrollDelta) -> f32 {
+    match delta {
+        mouse::ScrollDelta::Lines { y, .. } => y,
+        mouse::ScrollDelta::Pixels { y, .. } => y / PIXELS_PER_NOTCH,
+    }
 }

@@ -17,6 +17,9 @@ use super::{timeline::Snapshot, App};
 use crate::message::{Edit, Message};
 
 const EXPORT_EXTENSION: &str = "mp4";
+pub(crate) const MIN_CAMERA_SIZE: f64 = 0.1;
+pub(crate) const MAX_CAMERA_SIZE: f64 = 0.6;
+const CAMERA_SCROLL_STEP: f64 = 0.02;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum EditorTab {
@@ -92,6 +95,11 @@ impl App {
             Edit::Pointer(point) => self.move_pointer(point),
             Edit::Press => self.grab_camera(),
             Edit::Release => self.release_camera(),
+            Edit::Leave => {
+                self.release_camera();
+                self.editor.pointer = None;
+            }
+            Edit::Scroll(notches) => self.resize_camera(notches),
             Edit::Microphone(enabled) => {
                 self.apply_once(|edit| edit.microphone = activation(enabled));
             }
@@ -155,15 +163,26 @@ impl App {
 
     /// Returns whether the pointer is over the camera overlay.
     pub(crate) fn over_camera(&self, point: iced::Point) -> bool {
-        let (Some(recording), Some(canvas)) = (&self.recording, self.canvas()) else {
-            return false;
-        };
+        self.camera_area(iced::Size::new(1.0, 1.0))
+            .is_some_and(|area| area.contains(point))
+    }
+
+    /// Returns where the visible camera sits in a preview of `size`.
+    pub(crate) fn camera_area(&self, size: iced::Size) -> Option<iced::Rectangle> {
+        let (recording, canvas) = (self.recording.as_ref()?, self.canvas()?);
         let overlay = recording.edit.camera;
         if recording.camera.is_none() || overlay.visibility == Visibility::Hidden {
-            return false;
+            return None;
         }
-        api::camera_rect(canvas, &overlay)
-            .contains(point.x * canvas.0 as f32, point.y * canvas.1 as f32)
+        let rect = api::camera_rect(canvas, &overlay);
+        let scale_x = size.width / canvas.0 as f32;
+        let scale_y = size.height / canvas.1 as f32;
+        Some(iced::Rectangle {
+            x: rect.x * scale_x,
+            y: rect.y * scale_y,
+            width: rect.width * scale_x,
+            height: rect.height * scale_y,
+        })
     }
 
     fn grab_camera(&mut self) {
@@ -192,6 +211,20 @@ impl App {
         if self.editor.drag.take().is_some() {
             self.settle();
         }
+    }
+
+    fn resize_camera(&mut self, notches: f32) {
+        if !self
+            .editor
+            .pointer
+            .is_some_and(|point| self.over_camera(point))
+        {
+            return;
+        }
+        let step = f64::from(notches) * CAMERA_SCROLL_STEP;
+        self.adjust(|edit| {
+            edit.camera.size = (edit.camera.size + step).clamp(MIN_CAMERA_SIZE, MAX_CAMERA_SIZE);
+        });
     }
 
     fn choose_export(&mut self) -> Task<Message> {

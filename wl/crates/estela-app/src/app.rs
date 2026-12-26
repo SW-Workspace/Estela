@@ -24,7 +24,7 @@ use crate::{
     windows::recording_bar,
 };
 
-pub(crate) use editing::{Editor, EditorTab};
+pub(crate) use editing::{Editor, EditorTab, MAX_CAMERA_SIZE, MIN_CAMERA_SIZE};
 
 const BAR_SIZE: Size = Size::new(600.0, 440.0);
 const PREVIEW_SIZE: Size = Size::new(960.0, 600.0);

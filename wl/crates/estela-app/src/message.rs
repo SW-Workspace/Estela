@@ -65,6 +65,10 @@ pub enum Edit {
     Pointer(iced::Point),
     Press,
     Release,
+    /// The pointer left the preview.
+    Leave,
+    /// Mouse wheel notches turned over the preview.
+    Scroll(f32),
     Microphone(bool),
     SystemAudio(bool),
     Timeline(TimelineEdit),

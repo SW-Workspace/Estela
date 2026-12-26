@@ -89,7 +89,7 @@
   "shape-circle": "Círculo",
   "shape-rounded": "Redondeada",
   "camera-size": "Tamaño",
-  "camera-drag-hint": "Arrastra la cámara en la vista previa para colocarla donde quieras.",
+  "camera-drag-hint": "Arrastra la cámara en la vista previa para moverla. Usa la rueda sobre ella para cambiar su tamaño.",
   "no-camera-track": "Esta grabación no tiene cámara.",
   "microphone-track": "Micrófono",
   "system-track": "Sonido del equipo",

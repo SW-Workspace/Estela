@@ -89,7 +89,7 @@
   "shape-circle": "Circle",
   "shape-rounded": "Rounded",
   "camera-size": "Size",
-  "camera-drag-hint": "Drag the camera in the preview to place it anywhere.",
+  "camera-drag-hint": "Drag the camera in the preview to move it. Scroll over it to resize it.",
   "no-camera-track": "This recording has no camera.",
   "microphone-track": "Microphone",
   "system-track": "System sound",

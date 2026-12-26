@@ -8,7 +8,7 @@ use estela_engine::api::{
 };
 
 use crate::{
-    app::{App, EditorTab},
+    app::{App, EditorTab, MAX_CAMERA_SIZE, MIN_CAMERA_SIZE},
     message::{Edit, Message},
     theme::{self, tokens},
     widgets::icon::{self, Icon},
@@ -25,8 +25,6 @@ const TAB_ICON_SIZE: f32 = 16.0;
 const SWATCHES_PER_ROW: usize = 4;
 const SWATCH_HEIGHT: f32 = 40.0;
 const MAX_PADDING: f64 = 0.25;
-const MIN_CAMERA_SIZE: f64 = 0.1;
-const MAX_CAMERA_SIZE: f64 = 0.6;
 const SLIDER_STEP: f64 = 0.01;
 const PERCENT: f64 = 100.0;
 
