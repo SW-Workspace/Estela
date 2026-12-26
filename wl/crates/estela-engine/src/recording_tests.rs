@@ -340,6 +340,49 @@ fn camera_and_system_audio_become_separate_tracks() {
     assert_eq!(audio_streams, 1, "{streams}");
 }
 
+#[test]
+#[ignore = "Requires FFmpeg and a graphics adapter."]
+fn edits_still_redraw_the_preview_after_playback_ends() {
+    use crate::preview::{Command as Play, Event as Shown, Player};
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("estela-ended-{unique}.estela"));
+    let output = path.clone();
+    let (commands, receiver) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        record_session(Box::new(TestSource), output, 30, receiver, &sender).unwrap()
+    });
+    wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
+    commands.send(Command::Start).unwrap();
+    wait_for(
+        &events,
+        |event| matches!(event, Event::Progress { seconds } if *seconds >= 0.5),
+    );
+    commands.send(Command::Stop).unwrap();
+    wait_for(&events, |event| matches!(event, Event::Finished { .. }));
+    worker.join().unwrap();
+
+    let recording = estela_format::reader::open(&path).unwrap();
+    let edit = recording.edit;
+    let player = Player::open(path.clone(), recording);
+    let next = || player.events.recv_timeout(Duration::from_secs(20)).unwrap();
+    player.send(Play::Play);
+    while !matches!(next(), Shown::End) {}
+    while player
+        .events
+        .recv_timeout(Duration::from_millis(500))
+        .is_ok()
+    {}
+    player.send(Play::Edit(edit));
+    assert!(matches!(next(), Shown::Frame { .. }));
+    drop(player);
+    std::fs::remove_file(path).unwrap();
+}
+
 fn export_trimmed(path: &std::path::Path, recording: &Recording, output: &std::path::Path) {
     use estela_model::{Time, TimeRange};
 

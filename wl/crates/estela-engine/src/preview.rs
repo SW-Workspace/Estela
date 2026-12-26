@@ -80,6 +80,8 @@ struct Playback<'a> {
     composer: Composer,
     audio: audio::PreviewAudio,
     current: Option<DecodedFrame>,
+    /// A seek moved the reader past the frame on screen.
+    stale: bool,
     playing: bool,
     dirty: bool,
     clock: Option<PlaybackClock>,
@@ -107,6 +109,7 @@ fn playback(
         audio: audio::PreviewAudio::new(streams),
         edit,
         current: None,
+        stale: true,
         playing: false,
         dirty: true,
         clock: None,
@@ -167,7 +170,7 @@ impl Playback<'_> {
         let first = first_frame(&self.recording, &self.edit);
         let index = index.clamp(first, self.last_frame().saturating_sub(1).max(first));
         self.reader = FrameReader::start(self.path, &self.recording, index)?;
-        self.current = None;
+        self.stale = true;
         self.dirty = true;
         self.clock = None;
         Ok(())
@@ -180,23 +183,33 @@ impl Playback<'_> {
         frames.min(self.recording.frames)
     }
 
+    /// Decodes the frame that is due; false once the kept range is over.
+    fn advance(&mut self) -> Result<bool> {
+        self.stale = false;
+        let fps = self.recording.fps;
+        let next = self.reader.next_index();
+        let target = self
+            .clock
+            .map_or(next, |clock| clock.frame_at(Instant::now(), fps));
+        if target >= self.last_frame() {
+            return Ok(false);
+        }
+        // The last frame stays on screen so later edits can still redraw it.
+        let Some(frame) = self.reader.read_through(target)? else {
+            return Ok(false);
+        };
+        self.current = Some(frame);
+        Ok(true)
+    }
+
     fn present(&mut self, sender: &SyncSender<Event>) -> Result<Flow> {
-        if self.current.is_none() || self.playing {
-            let fps = self.recording.fps;
-            let next = self.reader.next_index();
-            let target = self
-                .clock
-                .map_or(next, |clock| clock.frame_at(Instant::now(), fps));
-            self.current = if target < self.last_frame() {
-                self.reader.read_through(target)?
-            } else {
-                None
-            };
+        if (self.playing || self.stale) && !self.advance()? {
+            self.pause();
+            return Ok(send(sender.send(Event::End).is_ok()));
         }
         self.dirty = false;
         let Some(frame) = self.current.as_ref() else {
-            self.pause();
-            return Ok(send(sender.send(Event::End).is_ok()));
+            return Ok(Flow::Continue);
         };
         let index = frame.index;
         let source = SourceFrame {
