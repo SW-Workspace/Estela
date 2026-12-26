@@ -13,7 +13,7 @@ use iced::{window, Element, Size, Subscription, Task};
 use serde::{Deserialize, Serialize};
 
 use estela_engine::{
-    api::{self, Recording, Shortcut, Source, SourceKind, ZoomTrigger},
+    api::{self, Recording, Shortcut, Source, SourceKind, Time, ZoomTrigger},
     preview::{self, Player},
     recording::{self, Recorder},
 };
@@ -262,7 +262,7 @@ impl App {
                     ..
                 } => Some(Message::Cancel),
                 iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
-                    timeline_shortcut(&key, modifiers)
+                    editor_shortcut(&key, modifiers)
                 }
                 _ => None,
             }),
@@ -421,13 +421,22 @@ impl App {
     }
 }
 
-fn timeline_shortcut(
+/// Frames skipped by an arrow key while Shift is held.
+const FAST_STEP: i32 = 10;
+
+fn editor_shortcut(
     key: &iced::keyboard::Key,
     modifiers: iced::keyboard::Modifiers,
 ) -> Option<Message> {
     use iced::keyboard::{key::Named, Key};
 
+    let step = if modifiers.shift() { FAST_STEP } else { 1 };
     let edit = match key.as_ref() {
+        Key::Named(Named::Space) => return Some(Message::Play),
+        Key::Named(Named::ArrowLeft) => return Some(Message::Step(-step)),
+        Key::Named(Named::ArrowRight) => return Some(Message::Step(step)),
+        Key::Named(Named::Home) => TimelineEdit::Seek(Time(0)),
+        Key::Named(Named::End) => TimelineEdit::Seek(Time(i64::MAX)),
         Key::Named(Named::Delete | Named::Backspace) => TimelineEdit::RemoveZoom,
         Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => TimelineEdit::Redo,
         Key::Character("z" | "Z") if modifiers.command() => TimelineEdit::Undo,

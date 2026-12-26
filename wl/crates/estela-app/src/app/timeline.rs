@@ -22,6 +22,7 @@ impl App {
                 self.editor.selected_zoom = None;
                 self.scrub(time);
             }
+            TimelineEdit::Seek(time) => self.jump(time),
             TimelineEdit::Grab(zoom) => {
                 self.settle();
                 self.editor.selected_zoom = zoom;
@@ -58,6 +59,26 @@ impl App {
         if self.seek_sent.is_none() {
             self.seek_preview(seconds);
         }
+    }
+
+    /// Shows one position inside the kept range.
+    pub(super) fn jump(&mut self, time: Time) {
+        let kept = self.kept_range();
+        let time = time.0.clamp(kept.start.0, kept.end.0);
+        let seconds = time as f64 / NANOS_PER_SECOND;
+        self.position = seconds;
+        self.playing = false;
+        self.seek_target = None;
+        self.seek_preview(seconds);
+    }
+
+    pub(super) fn step(&mut self, frames: i32) {
+        let Some(recording) = &self.recording else {
+            return;
+        };
+        let frame = NANOS_PER_SECOND / f64::from(recording.fps);
+        let offset = (f64::from(frames) * frame).round() as i64;
+        self.jump(Time(self.playhead().0.saturating_add(offset)));
     }
 
     fn seek_preview(&mut self, seconds: f64) {

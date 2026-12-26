@@ -276,21 +276,7 @@ impl App {
                     });
                 }
             }
-            Message::Step(direction) => {
-                self.playing = false;
-                self.position = (self.position
-                    + f64::from(direction)
-                        / f64::from(
-                            self.recording
-                                .as_ref()
-                                .map_or(60, |recording| recording.fps),
-                        ))
-                .clamp(0.0, self.duration());
-                if let Some(player) = &self.player {
-                    player.send(preview::Command::Pause);
-                    player.send(preview::Command::Seek(self.position));
-                }
-            }
+            Message::Step(frames) => self.step(frames),
             Message::AutoZoom(enabled) => self.set_autozoom(enabled),
             Message::Edit(edit) => return self.edit(edit),
             Message::Fullscreen => {

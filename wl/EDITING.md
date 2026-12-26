@@ -80,13 +80,16 @@ Opening or finishing a recording shows the editor window:
 | Click a zoom, then `Delete` or the trash button | Removes it |
 | `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undoes or redoes any editor change |
 
-The preview also reacts to the pointer:
+The preview also reacts to the pointer and the keyboard:
 
 | Gesture | Effect |
 | --- | --- |
 | Hover the camera | Outlines it to show it can be edited |
 | Drag the camera | Moves it |
 | Mouse wheel over the camera | Resizes it |
+| `Space` | Plays or pauses |
+| `Left`, `Right` | Steps one frame, or ten with `Shift` |
+| `Home`, `End` | Jumps to the start or the end of the kept range |
 
 One slider or camera drag is a single undo step. After playback ends the last
 frame stays loaded, so later changes are still drawn.

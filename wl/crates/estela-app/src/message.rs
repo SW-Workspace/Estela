@@ -82,6 +82,8 @@ pub enum Edit {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TimelineEdit {
     Scrub(Time),
+    /// Moves the playhead once, without a drag.
+    Seek(Time),
     /// Starts a drag on a zoom, or on the kept range without one.
     Grab(Option<ElementId>),
     Trim(TimeRange),
