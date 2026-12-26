@@ -42,6 +42,8 @@ pub(crate) struct Editor {
     pub selected_zoom: Option<ElementId>,
     /// Timeline state when the current drag started.
     pub grabbed: Option<Snapshot>,
+    /// State before the slider or camera change still in progress.
+    pub adjusting: Option<Snapshot>,
     pub history: History<Snapshot>,
 }
 
@@ -75,23 +77,26 @@ impl App {
     pub(super) fn edit(&mut self, message: Edit) -> Task<Message> {
         match message {
             Edit::Tab(tab) => self.editor.tab = tab,
-            Edit::Backdrop(backdrop) => self.change(|edit| edit.style.backdrop = backdrop),
-            Edit::Padding(padding) => self.change(|edit| edit.style.padding = padding),
-            Edit::CameraVisible(visible) => self.change(|edit| {
+            Edit::Backdrop(backdrop) => self.apply_once(|edit| edit.style.backdrop = backdrop),
+            Edit::Padding(padding) => self.adjust(|edit| edit.style.padding = padding),
+            Edit::CameraVisible(visible) => self.apply_once(|edit| {
                 edit.camera.visibility = if visible {
                     Visibility::Visible
                 } else {
                     Visibility::Hidden
                 };
             }),
-            Edit::CameraShape(shape) => self.change(|edit| edit.camera.shape = shape),
-            Edit::CameraSize(size) => self.change(|edit| edit.camera.size = size),
+            Edit::CameraShape(shape) => self.apply_once(|edit| edit.camera.shape = shape),
+            Edit::CameraSize(size) => self.adjust(|edit| edit.camera.size = size),
+            Edit::Settle => self.settle(),
             Edit::Pointer(point) => self.move_pointer(point),
             Edit::Press => self.grab_camera(),
-            Edit::Release => self.editor.drag = None,
-            Edit::Microphone(enabled) => self.change(|edit| edit.microphone = activation(enabled)),
+            Edit::Release => self.release_camera(),
+            Edit::Microphone(enabled) => {
+                self.apply_once(|edit| edit.microphone = activation(enabled));
+            }
             Edit::SystemAudio(enabled) => {
-                self.change(|edit| edit.system_audio = activation(enabled));
+                self.apply_once(|edit| edit.system_audio = activation(enabled));
             }
             Edit::Timeline(edit) => self.edit_timeline(edit),
             Edit::Export => return self.choose_export(),
@@ -108,7 +113,7 @@ impl App {
     }
 
     pub(super) fn set_autozoom(&mut self, enabled: bool) {
-        self.change(|edit| edit.autozoom = activation(enabled));
+        self.apply_once(|edit| edit.autozoom = activation(enabled));
     }
 
     /// Applies a change, sanitizes it and shows it in the preview.
@@ -177,10 +182,16 @@ impl App {
         let Some((offset_x, offset_y)) = self.editor.drag else {
             return;
         };
-        self.change(|edit| {
+        self.adjust(|edit| {
             edit.camera.center.x = f64::from(point.x) - offset_x;
             edit.camera.center.y = f64::from(point.y) - offset_y;
         });
+    }
+
+    fn release_camera(&mut self) {
+        if self.editor.drag.take().is_some() {
+            self.settle();
+        }
     }
 
     fn choose_export(&mut self) -> Task<Message> {

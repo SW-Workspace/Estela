@@ -59,6 +59,8 @@ pub enum Edit {
     CameraVisible(bool),
     CameraShape(CameraShape),
     CameraSize(f64),
+    /// Ends a slider change so it can be undone.
+    Settle,
     /// Pointer position over the preview, as fractions of the canvas.
     Pointer(iced::Point),
     Press,

@@ -261,7 +261,9 @@ fn valued_slider<'a>(
                 .size(LABEL_SIZE)
                 .font(iced::Font::MONOSPACE),
         ],
-        slider(range, value, on_change).step(SLIDER_STEP),
+        slider(range, value, on_change)
+            .step(SLIDER_STEP)
+            .on_release(Message::Edit(Edit::Settle)),
     ]
     .spacing(6)
     .into()

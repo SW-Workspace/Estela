@@ -1,5 +1,5 @@
 use estela_engine::{
-    api::{ElementId, Time, TimeRange, Zoom},
+    api::{ElementId, RecordingEdit, Time, TimeRange, Zoom},
     preview,
 };
 
@@ -8,10 +8,10 @@ use crate::message::TimelineEdit;
 
 const NANOS_PER_SECOND: f64 = 1e9;
 
-/// The timeline state restored by undo and redo.
+/// The editor state restored by undo and redo.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Snapshot {
-    trim: Option<TimeRange>,
+    edit: RecordingEdit,
     zooms: Vec<Zoom>,
 }
 
@@ -23,6 +23,7 @@ impl App {
                 self.scrub(time);
             }
             TimelineEdit::Grab(zoom) => {
+                self.settle();
                 self.editor.selected_zoom = zoom;
                 self.editor.grabbed = self.snapshot();
             }
@@ -112,6 +113,7 @@ impl App {
         let Some(id) = self.editor.selected_zoom.take() else {
             return;
         };
+        self.settle();
         let before = self.snapshot();
         let Some(recording) = &self.recording else {
             return;
@@ -138,9 +140,30 @@ impl App {
 
     fn snapshot(&self) -> Option<Snapshot> {
         self.recording.as_ref().map(|recording| Snapshot {
-            trim: recording.edit.trim,
+            edit: recording.edit,
             zooms: recording.zooms.clone(),
         })
+    }
+
+    /// Applies a change from a single click as its own undo step.
+    pub(super) fn apply_once(&mut self, apply: impl FnOnce(&mut RecordingEdit)) {
+        self.settle();
+        let before = self.snapshot();
+        self.change(apply);
+        self.record_change(before);
+    }
+
+    /// Applies one step of a slider or camera drag, undone as a whole.
+    pub(super) fn adjust(&mut self, apply: impl FnOnce(&mut RecordingEdit)) {
+        if self.editor.adjusting.is_none() {
+            self.editor.adjusting = self.snapshot();
+        }
+        self.change(apply);
+    }
+
+    pub(super) fn settle(&mut self) {
+        let before = self.editor.adjusting.take();
+        self.record_change(before);
     }
 
     fn record_change(&mut self, before: Option<Snapshot>) {
@@ -154,6 +177,7 @@ impl App {
         if self.editor.grabbed.is_some() {
             return;
         }
+        self.settle();
         let Some(current) = self.snapshot() else {
             return;
         };
@@ -161,10 +185,10 @@ impl App {
             HistoryStep::Undo => self.editor.history.undo(current),
             HistoryStep::Redo => self.editor.history.redo(current),
         };
-        let Some(Snapshot { trim, zooms }) = restored else {
+        let Some(Snapshot { edit, zooms }) = restored else {
             return;
         };
-        self.change(|edit| edit.trim = trim);
+        self.change(|current| *current = edit);
         self.set_zooms(zooms);
         self.keep_playhead_inside();
     }

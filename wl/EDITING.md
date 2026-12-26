@@ -78,7 +78,10 @@ Opening or finishing a recording shows the editor window:
 | Drag a zoom | Moves it between its neighbors |
 | Drag a zoom edge | Changes when it starts or ends |
 | Click a zoom, then `Delete` or the trash button | Removes it |
-| `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undoes or redoes timeline changes |
+| `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undoes or redoes any editor change |
+
+One slider or camera drag is a single undo step. After playback ends the last
+frame stays loaded, so later changes are still drawn.
 
 Edges snap to the playhead, the kept range and the zooms. The geometry, hit
 testing, snapping and history live in `estela-timeline`; the widget in
