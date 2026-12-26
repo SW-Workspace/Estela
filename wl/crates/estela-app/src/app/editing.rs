@@ -6,14 +6,16 @@ use std::{
 use iced::Task;
 
 use estela_engine::{
-    api::{self, Activation, Export, ExportEvent, RecordingEdit, Time, TimeRange, Visibility},
+    api::{
+        self, timeline::History, Activation, ElementId, Export, ExportEvent, RecordingEdit,
+        Visibility,
+    },
     preview,
 };
 
-use super::App;
+use super::{timeline::Snapshot, App};
 use crate::message::{Edit, Message};
 
-const NANOS_PER_SECOND: f64 = 1e9;
 const EXPORT_EXTENSION: &str = "mp4";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,6 +39,10 @@ pub(crate) struct Editor {
     pub pointer: Option<iced::Point>,
     /// Offset from the camera center to the pointer while dragging it.
     pub drag: Option<(f64, f64)>,
+    pub selected_zoom: Option<ElementId>,
+    /// Timeline state when the current drag started.
+    pub grabbed: Option<Snapshot>,
+    pub history: History<Snapshot>,
 }
 
 pub(crate) struct ExportProgress {
@@ -87,9 +93,7 @@ impl App {
             Edit::SystemAudio(enabled) => {
                 self.change(|edit| edit.system_audio = activation(enabled));
             }
-            Edit::TrimStart => self.trim(TrimSide::Start),
-            Edit::TrimEnd => self.trim(TrimSide::End),
-            Edit::TrimReset => self.change(|edit| edit.trim = None),
+            Edit::Timeline(edit) => self.edit_timeline(edit),
             Edit::Export => return self.choose_export(),
             Edit::ExportTo(Some(path)) => self.start_export(path),
             Edit::ExportTo(None) => {}
@@ -108,7 +112,7 @@ impl App {
     }
 
     /// Applies a change, sanitizes it and shows it in the preview.
-    fn change(&mut self, apply: impl FnOnce(&mut RecordingEdit)) {
+    pub(super) fn change(&mut self, apply: impl FnOnce(&mut RecordingEdit)) {
         let Some(recording) = self.recording.as_mut() else {
             return;
         };
@@ -177,27 +181,6 @@ impl App {
             edit.camera.center.x = f64::from(point.x) - offset_x;
             edit.camera.center.y = f64::from(point.y) - offset_y;
         });
-    }
-
-    fn trim(&mut self, side: TrimSide) {
-        let Some(recording) = &self.recording else {
-            return;
-        };
-        let at = Time((self.position * NANOS_PER_SECOND).round() as i64);
-        let current = recording.edit.range(recording.duration);
-        let range = match side {
-            TrimSide::Start => TimeRange {
-                start: at,
-                end: current.end,
-            },
-            TrimSide::End => TimeRange {
-                start: current.start,
-                end: at,
-            },
-        };
-        if range.end > range.start {
-            self.change(|edit| edit.trim = Some(range));
-        }
     }
 
     fn choose_export(&mut self) -> Task<Message> {
@@ -269,10 +252,4 @@ impl App {
             }
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum TrimSide {
-    Start,
-    End,
 }

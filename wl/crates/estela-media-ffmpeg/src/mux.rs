@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::{runtime, Error, Result};
 
 const EXPORT_AUDIO_BITRATE: &str = "192k";
+const EXPORT_AUDIO_CHANNELS: &str = "2";
 
 /// Raw signed 16-bit PCM written beside a recording.
 #[derive(Debug, Clone, Copy)]
@@ -95,7 +96,15 @@ pub fn export(
     command.args(["-map", "0:v:0"]);
     if !audio_streams.is_empty() {
         crate::audio_output::select_audio(&mut command, 1, audio_streams);
-        command.args(["-c:a", "aac", "-b:a", EXPORT_AUDIO_BITRATE]);
+        // Mixing a mono microphone with stereo system sound must stay stereo.
+        command.args([
+            "-ac",
+            EXPORT_AUDIO_CHANNELS,
+            "-c:a",
+            "aac",
+            "-b:a",
+            EXPORT_AUDIO_BITRATE,
+        ]);
     }
     command
         .args([

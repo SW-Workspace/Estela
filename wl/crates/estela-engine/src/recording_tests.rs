@@ -93,6 +93,50 @@ fn canceling_preparation_does_not_create_a_file() {
     assert!(!path.exists());
 }
 
+struct StaticSource(Option<Frame>);
+
+impl Session for StaticSource {
+    fn next_frame(&mut self, timeout: Duration) -> estela_capture::Result<Option<Frame>> {
+        let frame = self.0.take();
+        if frame.is_none() {
+            std::thread::sleep(timeout);
+        }
+        Ok(frame)
+    }
+    fn pointer(&self) -> estela_capture::Result<Pointer> {
+        Ok(Pointer::default())
+    }
+    fn cursor_embedded(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+#[ignore = "Requires dynamically linked LGPL FFmpeg on PATH."]
+fn records_a_source_that_never_changes() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("estela-static-{unique}.estela"));
+    let output_path = path.clone();
+    let source = StaticSource(TestSource.next_frame(Duration::ZERO).unwrap());
+    let (commands, receiver) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        record_session(Box::new(source), output_path, 30, receiver, &sender).unwrap()
+    });
+    wait_for(&events, |event| matches!(event, Event::Prepared { .. }));
+    // The only frame must survive an idle wait before the take starts.
+    std::thread::sleep(Duration::from_millis(300));
+    commands.send(Command::Start).unwrap();
+    wait_for(&events, |event| matches!(event, Event::Progress { .. }));
+    commands.send(Command::Stop).unwrap();
+    wait_for(&events, |event| matches!(event, Event::Finished { .. }));
+    worker.join().unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
 struct SlowSource;
 
 impl Session for SlowSource {

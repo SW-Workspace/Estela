@@ -5,7 +5,7 @@ use std::{
 };
 
 use estela_format::tracks::Recording;
-use estela_model::RecordingEdit;
+use estela_model::{RecordingEdit, Zoom};
 
 use crate::{
     compose::{self, Composer, SourceFrame},
@@ -27,6 +27,8 @@ pub enum Command {
     Seek(f64),
     /// Replaces the edit used to draw frames and pick audio.
     Edit(RecordingEdit),
+    /// Replaces the zooms moved or removed in the timeline.
+    Zooms(Vec<Zoom>),
     Stop,
 }
 
@@ -52,7 +54,7 @@ impl Player {
         let (commands, receiver) = mpsc::channel();
         let (sender, events) = mpsc::sync_channel(2);
         std::thread::spawn(move || {
-            if let Err(error) = playback(&path, &recording, &receiver, &sender) {
+            if let Err(error) = playback(&path, recording, &receiver, &sender) {
                 let _ = sender.send(Event::Failed(error.to_string()));
             }
         });
@@ -72,7 +74,7 @@ impl Drop for Player {
 
 struct Playback<'a> {
     path: &'a Path,
-    recording: &'a Recording,
+    recording: Recording,
     edit: RecordingEdit,
     reader: FrameReader,
     composer: Composer,
@@ -90,17 +92,17 @@ enum Flow {
 
 fn playback(
     path: &Path,
-    recording: &Recording,
+    recording: Recording,
     commands: &Receiver<Command>,
     sender: &SyncSender<Event>,
 ) -> Result<()> {
     let edit = recording.edit;
-    let streams = compose::audio_streams(path, recording, &edit);
-    let first = first_frame(recording, &edit);
+    let streams = compose::audio_streams(path, &recording, &edit);
+    let first = first_frame(&recording, &edit);
     let mut state = Playback {
         path,
+        reader: FrameReader::start(path, &recording, first)?,
         recording,
-        reader: FrameReader::start(path, recording, first)?,
         composer: Composer::new(),
         audio: audio::PreviewAudio::new(streams),
         edit,
@@ -129,17 +131,21 @@ impl Playback<'_> {
             Command::Stop => return Ok(Flow::Stop),
             Command::Play => {
                 if self.reader.next_index() >= self.last_frame() {
-                    self.seek(first_frame(self.recording, &self.edit))?;
+                    self.seek(first_frame(&self.recording, &self.edit))?;
                 }
                 self.playing = true;
             }
             Command::Pause => self.pause(),
             Command::Edit(edit) => {
-                let streams = compose::audio_streams(self.path, self.recording, &edit);
+                let streams = compose::audio_streams(self.path, &self.recording, &edit);
                 if self.audio.set_streams(streams) {
                     self.clock = None;
                 }
                 self.edit = edit;
+                self.dirty = true;
+            }
+            Command::Zooms(zooms) => {
+                self.recording.zooms = zooms;
                 self.dirty = true;
             }
             Command::Seek(target) => {
@@ -158,9 +164,9 @@ impl Playback<'_> {
 
     fn seek(&mut self, index: u64) -> Result<()> {
         self.audio.stop();
-        let first = first_frame(self.recording, &self.edit);
+        let first = first_frame(&self.recording, &self.edit);
         let index = index.clamp(first, self.last_frame().saturating_sub(1).max(first));
-        self.reader = FrameReader::start(self.path, self.recording, index)?;
+        self.reader = FrameReader::start(self.path, &self.recording, index)?;
         self.current = None;
         self.dirty = true;
         self.clock = None;
@@ -194,7 +200,7 @@ impl Playback<'_> {
         };
         let index = frame.index;
         let source = SourceFrame {
-            recording: self.recording,
+            recording: &self.recording,
             edit: &self.edit,
             screen: &frame.screen,
             camera: frame.camera.as_deref(),

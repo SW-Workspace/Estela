@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod command;
+pub mod gesture;
 pub mod history;
 pub mod hit;
 pub mod layout;

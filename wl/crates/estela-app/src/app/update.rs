@@ -241,6 +241,7 @@ impl App {
                 Ok(recording) => {
                     self.fullscreen = false;
                     self.seek_target = None;
+                    self.seek_sent = None;
                     self.player = Some(Player::open(path.clone(), (*recording).clone()));
                     self.path = Some(path);
                     self.recording = Some(*recording);
@@ -273,20 +274,6 @@ impl App {
                     } else {
                         preview::Command::Pause
                     });
-                }
-            }
-            Message::Seek(seconds) => {
-                self.seek_target = Some(seconds);
-                self.position = seconds;
-                self.playing = false;
-                if let Some(player) = &self.player {
-                    player.send(preview::Command::Pause);
-                }
-            }
-            Message::SeekCommit => {
-                self.position = self.seek_target.take().unwrap_or(self.position);
-                if let Some(player) = &self.player {
-                    player.send(preview::Command::Seek(self.position));
                 }
             }
             Message::Step(direction) => {

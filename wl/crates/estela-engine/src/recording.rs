@@ -138,10 +138,10 @@ fn record_session(
         let _ = sender.send(Event::Discarded);
         return Ok(());
     }
-    let frame = first_frame(session.as_mut())?;
+    let mut latest = first_frame(session.as_mut())?;
     let config = RecordingConfig {
-        width: frame.width,
-        height: frame.height,
+        width: latest.width,
+        height: latest.height,
         fps,
     };
     let prepared_encoder = encoder::prepare(config)?;
@@ -172,12 +172,14 @@ fn record_session(
                 return Ok(());
             }
             _ => {
-                let _ = session.next_frame(FRAME_TIMEOUT)?;
+                // Unchanged sources may never deliver another frame.
+                if let Some(frame) = session.next_frame(FRAME_TIMEOUT)? {
+                    latest = frame;
+                }
             }
         }
     };
-    let first = first_frame(session.as_mut())?;
-    let size = (first.width, first.height);
+    let size = (latest.width, latest.height);
     if size != (config.width, config.height) {
         return Err(Error::Recording(
             "Source dimensions changed during preparation".into(),
@@ -190,7 +192,7 @@ fn record_session(
     let partial = path.with_extension("partial.estela");
     let mut tracks = Tracks::open(options, &partial, fps)?;
     let mut encoder = prepared_encoder.start(&partial)?;
-    let mut timeline = Timeline::new(first, fps, embedded, trigger);
+    let mut timeline = Timeline::new(latest, fps, embedded, trigger);
     let result = capture_loop(
         session.as_mut(),
         encoder.as_mut(),

@@ -195,6 +195,7 @@ impl App {
             }
         }
         self.poll_export();
+        let mut seek_shown = false;
         if let Some(player) = &self.player {
             for event in player.events.try_iter() {
                 match event {
@@ -203,13 +204,17 @@ impl App {
                         size,
                         seconds,
                     } => {
+                        seek_shown = true;
                         self.image =
                             Some(iced::widget::image::Handle::from_rgba(size.0, size.1, rgba));
                         if self.seek_target.is_none() {
                             self.position = seconds;
                         }
                     }
-                    preview::Event::End => self.playing = false,
+                    preview::Event::End => {
+                        seek_shown = true;
+                        self.playing = false;
+                    }
                     preview::Event::AudioFailed(error) => {
                         self.popover = Some(Popover::Shortcuts);
                         self.error = Some(error);
@@ -221,6 +226,9 @@ impl App {
                     }
                 }
             }
+        }
+        if seek_shown {
+            self.continue_scrub();
         }
         Task::batch(tasks)
     }

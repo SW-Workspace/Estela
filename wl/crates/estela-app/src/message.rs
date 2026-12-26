@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use estela_engine::{
-    api::{Backdrop, CameraShape, Recording, Source, SourceKind},
+    api::{Backdrop, CameraShape, ElementId, Recording, Source, SourceKind, Time, TimeRange},
     recording::{CameraDevice, MicrophoneDevice, MicrophoneInput},
 };
 
@@ -44,8 +44,6 @@ pub enum Message {
     Picked(Option<PathBuf>),
     Loaded(PathBuf, std::result::Result<Box<Recording>, String>),
     Play,
-    Seek(f64),
-    SeekCommit,
     Step(i32),
     AutoZoom(bool),
     Fullscreen,
@@ -67,11 +65,24 @@ pub enum Edit {
     Release,
     Microphone(bool),
     SystemAudio(bool),
-    TrimStart,
-    TrimEnd,
-    TrimReset,
+    Timeline(TimelineEdit),
     Export,
     ExportTo(Option<PathBuf>),
     CancelExport,
     DismissExport,
+}
+
+/// Pointer gestures and commands on the editor timeline.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TimelineEdit {
+    Scrub(Time),
+    /// Starts a drag on a zoom, or on the kept range without one.
+    Grab(Option<ElementId>),
+    Trim(TimeRange),
+    Zoom(ElementId, TimeRange),
+    /// Ends the gesture and makes its result undoable.
+    Drop,
+    RemoveZoom,
+    Undo,
+    Redo,
 }

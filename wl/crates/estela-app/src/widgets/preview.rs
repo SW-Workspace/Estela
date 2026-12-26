@@ -1,6 +1,6 @@
 use iced::{
     mouse,
-    widget::{column, container, image, mouse_area, responsive, row, slider, text},
+    widget::{column, container, image, mouse_area, responsive, row, text},
     Alignment, Element, Length, Size,
 };
 
@@ -8,13 +8,13 @@ use estela_engine::api;
 
 use crate::{
     app::App,
-    message::{Edit, Message},
+    message::{Edit, Message, TimelineEdit},
     theme::tokens,
     views::{
         editor, export,
         recorder::{clock, error_view},
     },
-    widgets::icon::Icon,
+    widgets::{icon::Icon, timeline},
     windows::recording_bar::control,
 };
 
@@ -25,23 +25,15 @@ const STAGE_PADDING: u16 = 16;
 const STAGE_RADIUS: f32 = 12.0;
 const TITLE_SIZE: f32 = 16.0;
 const CLOCK_SIZE: f32 = 14.0;
-const NANOS_PER_SECOND: f64 = 1e9;
 
 pub(crate) fn view(app: &App) -> Element<'_, Message> {
-    let player = column![
-        stage(app),
-        slider(0.0..=app.duration().max(0.001), app.position, Message::Seek)
-            .step(0.001)
-            .on_release(Message::SeekCommit),
-        transport(app),
-        trim(app),
-    ]
-    .spacing(SECTION_SPACING)
-    .width(Length::Fill);
+    let player = column![stage(app), transport(app),]
+        .spacing(SECTION_SPACING)
+        .width(Length::Fill);
     let body = row![player, editor::panel(app)]
         .spacing(SECTION_SPACING)
         .height(Length::Fill);
-    let mut content = column![header(app), body].spacing(SECTION_SPACING);
+    let mut content = column![header(app), body, timeline::view(app)].spacing(SECTION_SPACING);
     if let Some(status) = export::status(app) {
         content = content.push(status);
     }
@@ -114,18 +106,23 @@ fn transport(app: &App) -> Element<'_, Message> {
     };
     let position = format!("{} / {}", clock(app.position), clock(app.duration()));
     // Wrapping keeps every control reachable when the window is narrow.
-    row![
+    let timeline = |edit| Message::Edit(Edit::Timeline(edit));
+    let mut controls = row![
         control(app, Icon::Previous, "frame-back", Message::Step(-1)),
         control(app, play_icon, play_label, Message::Play),
         control(app, Icon::Next, "frame-next", Message::Step(1)),
         text(position).size(CLOCK_SIZE),
         control(app, Icon::Maximize, "fullscreen", Message::Fullscreen),
+        control(app, Icon::Undo, "undo", timeline(TimelineEdit::Undo)),
+        control(app, Icon::Redo, "redo", timeline(TimelineEdit::Redo)),
     ]
     .spacing(CONTROL_SPACING)
-    .align_y(Alignment::Center)
-    .wrap()
-    .vertical_spacing(CONTROL_SPACING)
-    .into()
+    .align_y(Alignment::Center);
+    if app.editor.selected_zoom.is_some() {
+        let remove = timeline(TimelineEdit::RemoveZoom);
+        controls = controls.push(control(app, Icon::Trash, "remove-zoom", remove));
+    }
+    controls.wrap().vertical_spacing(CONTROL_SPACING).into()
 }
 
 /// Shows the frame at its fitted size so pointer positions map to the canvas.
@@ -163,44 +160,4 @@ fn canvas<'a>(app: &'a App, handle: &image::Handle, bounds: Size) -> Element<'a,
         .on_exit(Message::Edit(Edit::Release))
         .interaction(interaction);
     container(area).center(Length::Fill).into()
-}
-
-fn trim(app: &App) -> Element<'_, Message> {
-    let Some(recording) = &app.recording else {
-        return column![].into();
-    };
-    let range = recording.edit.range(recording.duration);
-    let seconds = |time: api::Time| time.0 as f64 / NANOS_PER_SECOND;
-    let summary = format!(
-        "{} {} – {}",
-        app.strings.get("trim"),
-        clock(seconds(range.start)),
-        clock(seconds(range.end))
-    );
-    let mut controls = row![
-        text(summary).size(CLOCK_SIZE).color(tokens::SECONDARY),
-        control(
-            app,
-            Icon::Scissors,
-            "trim-start",
-            Message::Edit(Edit::TrimStart)
-        ),
-        control(
-            app,
-            Icon::Scissors,
-            "trim-end",
-            Message::Edit(Edit::TrimEnd)
-        ),
-    ]
-    .spacing(CONTROL_SPACING)
-    .align_y(Alignment::Center);
-    if recording.edit.trim.is_some() {
-        controls = controls.push(control(
-            app,
-            Icon::Undo,
-            "trim-reset",
-            Message::Edit(Edit::TrimReset),
-        ));
-    }
-    controls.into()
 }

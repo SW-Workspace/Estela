@@ -1,5 +1,6 @@
 mod editing;
 mod flow;
+mod timeline;
 mod update;
 
 use std::{
@@ -17,7 +18,11 @@ use estela_engine::{
     recording::{self, Recorder},
 };
 
-use crate::{localization::Strings, message::Message, windows::recording_bar};
+use crate::{
+    localization::Strings,
+    message::{Edit, Message, TimelineEdit},
+    windows::recording_bar,
+};
 
 pub(crate) use editing::{Editor, EditorTab};
 
@@ -138,6 +143,8 @@ pub struct App {
     pub(crate) image: Option<iced::widget::image::Handle>,
     pub(crate) position: f64,
     seek_target: Option<f64>,
+    /// Position of the seek the preview has not shown yet.
+    seek_sent: Option<f64>,
     pub(crate) playing: bool,
     pub(crate) editor: Editor,
     pub(crate) shortcuts_ready: bool,
@@ -212,6 +219,7 @@ impl App {
             image: None,
             position: 0.0,
             seek_target: None,
+            seek_sent: None,
             playing: false,
             editor: Editor::default(),
             shortcuts_ready: false,
@@ -253,6 +261,9 @@ impl App {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                     ..
                 } => Some(Message::Cancel),
+                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
+                    timeline_shortcut(&key, modifiers)
+                }
                 _ => None,
             }),
         ])
@@ -408,6 +419,22 @@ impl App {
             let _ = std::fs::write(path, bytes);
         }
     }
+}
+
+fn timeline_shortcut(
+    key: &iced::keyboard::Key,
+    modifiers: iced::keyboard::Modifiers,
+) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+
+    let edit = match key.as_ref() {
+        Key::Named(Named::Delete | Named::Backspace) => TimelineEdit::RemoveZoom,
+        Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => TimelineEdit::Redo,
+        Key::Character("z" | "Z") if modifiers.command() => TimelineEdit::Undo,
+        Key::Character("y" | "Y") if modifiers.command() => TimelineEdit::Redo,
+        _ => return None,
+    };
+    Some(Message::Edit(Edit::Timeline(edit)))
 }
 
 fn hide_for_display_capture(

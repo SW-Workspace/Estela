@@ -1,8 +1,8 @@
 pub use estela_capture::session::{Frame, Shortcut, Source, SourceKind, SourceSelection};
 pub use estela_format::tracks::{AudioSource, CameraTrack, Recording, ZoomTrigger};
 pub use estela_model::{
-    Activation, Backdrop, CameraOverlay, CameraShape, Gradient, Point, RecordingEdit, Style, Time,
-    TimeRange, Visibility,
+    Activation, Backdrop, CameraOverlay, CameraShape, ElementId, Gradient, Point, RecordingEdit,
+    Style, Time, TimeRange, Visibility, Zoom, ZoomMode,
 };
 
 pub use crate::{
@@ -11,6 +11,17 @@ pub use crate::{
     preview::PREVIEW_BOUNDS,
 };
 pub use estela_render::layout::{camera_rect, Rect};
+
+/// Timeline geometry and history shared with the editor interface.
+pub mod timeline {
+    pub use estela_timeline::{
+        gesture::{drag, free_space},
+        history::History,
+        hit::{part_at, Part},
+        layout::Scale,
+        snap::snap_offset,
+    };
+}
 
 pub fn sources() -> crate::Result<Vec<Source>> {
     Ok(crate::platform::sources()?)

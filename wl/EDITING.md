@@ -67,7 +67,23 @@ Opening or finishing a recording shows the editor window:
   camera in the preview to place it anywhere on the canvas.
 - **Zoom:** turn automatic zoom on or off.
 - **Audio:** keep or mute the microphone and system sound independently.
-- **Trim:** set the start and end at the playhead, or remove the trim.
+- **Timeline:** edit the kept range and the zooms directly, as described below.
+
+### Timeline
+
+| Gesture | Effect |
+| --- | --- |
+| Click or drag on the ruler or the clip | Moves the playhead and the preview |
+| Drag a clip edge | Trims the start or the end |
+| Drag a zoom | Moves it between its neighbors |
+| Drag a zoom edge | Changes when it starts or ends |
+| Click a zoom, then `Delete` or the trash button | Removes it |
+| `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undoes or redoes timeline changes |
+
+Edges snap to the playhead, the kept range and the zooms. The geometry, hit
+testing, snapping and history live in `estela-timeline`; the widget in
+`estela-app` only turns pointer events into `TimelineEdit` messages. Edited
+zooms replace `Recording::zooms`, so the file format does not change.
 
 The edit is `RecordingEdit` in `estela-model`. It is stored in the recording
 metadata with `estela_format::writer::save`, which appends a new metadata box
